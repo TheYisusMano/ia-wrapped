@@ -1,9 +1,16 @@
 import { Suspense } from 'react';
 import { RewindFlow } from '@/components/rewind-flow';
+import { pick } from '@/lib/i18n';
+import { getServerLocale } from '@/lib/i18n-server';
 
-export default function RewindFlowLayout({ children }: { children: React.ReactNode }) {
+export default async function RewindFlowLayout({ children }: { children: React.ReactNode }) {
+  const locale = await getServerLocale();
+  const loadingText = pick(locale, {
+    es: 'Preparando AI Wrapped…',
+    en: 'Preparing AI Wrapped…',
+  });
   return (
-    <Suspense fallback={<p className="notice" role="status">Preparando AI Wrapped…</p>}>
+    <Suspense fallback={<p className="notice" role="status">{loadingText}</p>}>
       <RewindFlow />
       {children}
     </Suspense>

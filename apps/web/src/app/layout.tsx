@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
 import { Outfit, JetBrains_Mono, Syne, Playfair_Display } from 'next/font/google';
+import { LanguageProvider } from '@/components/i18n-provider';
+import { pick } from '@/lib/i18n';
+import { getServerLocale } from '@/lib/i18n-server';
 import './globals.css';
 import './editorial.css';
 
@@ -28,23 +31,42 @@ const playfair = Playfair_Display({
   variable: '--font-serif',
 });
 
-export const metadata: Metadata = {
-  title: 'AI Wrapped · Tu año construyendo con IA',
-  twitter: { card: 'summary_large_image' },
-  openGraph: { title: 'Tu año tiene personalidad. AI Wrapped.', description: 'Tus prompts, tus rachas y tus pequeños dramas con la IA. Genera el tuyo.', type: 'website' },
-  description:
-    'Tu año construyendo con IA. Combina tus equipos, descubre tus rachas y comparte tu Wrapped en X o Stories. Local, open source y sin cuenta.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getServerLocale();
+  const copy = pick(locale, {
+    es: {
+      title: 'AI Wrapped · Tu año construyendo con IA',
+      ogTitle: 'Tu año tiene personalidad. AI Wrapped.',
+      ogDescription: 'Tus prompts, tus rachas y tus pequeños dramas con la IA. Genera el tuyo.',
+      description:
+        'Tu año construyendo con IA. Combina tus equipos, descubre tus rachas y comparte tu Wrapped en X o Stories. Local, open source y sin cuenta.',
+    },
+    en: {
+      title: 'AI Wrapped · Your year building with AI',
+      ogTitle: 'Your year has personality. AI Wrapped.',
+      ogDescription: 'Your prompts, streaks, and little AI dramas. Generate yours in seconds.',
+      description:
+        'Your year building with AI. Merge your machines, uncover your streaks, and share your Wrapped on X or Stories. Local, open source, no account needed.',
+    },
+  });
+  return {
+    title: copy.title,
+    twitter: { card: 'summary_large_image' },
+    openGraph: { title: copy.ogTitle, description: copy.ogDescription, type: 'website' },
+    description: copy.description,
+  };
+}
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const locale = await getServerLocale();
   return (
-    <html lang="es" className={`${outfit.variable} ${jetbrainsMono.variable} ${syne.variable} ${playfair.variable} dark`}>
+    <html lang={locale} className={`${outfit.variable} ${jetbrainsMono.variable} ${syne.variable} ${playfair.variable} dark`}>
       <body className="min-h-screen bg-[#0a0a0e] font-sans text-[#f4f4f8] antialiased">
-        {children}
+        <LanguageProvider initialLocale={locale}>{children}</LanguageProvider>
       </body>
     </html>
   );

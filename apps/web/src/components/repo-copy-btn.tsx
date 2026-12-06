@@ -2,9 +2,11 @@
 
 import { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
+import { useI18n } from '@/components/i18n-provider';
 import { Button } from '@/components/ui/button';
 
 export function CopyCommandButton({ text }: { text: string }) {
+  const { locale } = useI18n();
   const [copied, setCopied] = useState(false);
 
   return (
@@ -18,7 +20,7 @@ export function CopyCommandButton({ text }: { text: string }) {
       }}
     >
       {copied ? <Check className="text-[#8fd65b]" /> : <Copy />}
-      <span>{copied ? 'Copiado' : 'Copiar'}</span>
+      <span>{copied ? (locale === 'en' ? 'Copied' : 'Copiado') : locale === 'en' ? 'Copy' : 'Copiar'}</span>
     </Button>
   );
 }

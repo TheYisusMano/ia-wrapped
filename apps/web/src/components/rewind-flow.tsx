@@ -16,10 +16,12 @@ import {
 } from '@ai-wrapped/core';
 import { HubShell } from '@/components/hub-shell';
 import { AuraWrappedViewer } from '@/components/aura-wrapped-viewer';
+import { useI18n } from '@/components/i18n-provider';
 import { buildAiCollectorPrompt, parsePastedWrappedJson } from '@/lib/ai-prompt';
 import { extractBrowserJsonlLogs, type BrowserLogFile } from '@/lib/browser-extractor';
 import { buildInteractiveDemoBundle } from '@/lib/demo-bundle';
 import { fetchGitHubWithTokenInBrowser, GITHUB_USERNAME_RE, type GitHubSummary } from '@/lib/github-web';
+import { fmtNumber, pick, translateArchetype, type Locale } from '@/lib/i18n';
 import { GITHUB_REPO_URL } from '@/lib/utils';
 
 interface Imported {
@@ -65,9 +67,15 @@ async function readDroppedFiles(dataTransfer: DataTransfer): Promise<File[]> {
   return collected;
 }
 
-async function pickDirectoryFiles(): Promise<File[]> {
+async function pickDirectoryFiles(locale: Locale): Promise<File[]> {
   const picker = (window as Window & { showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker;
-  if (!picker) throw new Error('Tu navegador no permite elegir carpetas directamente. Arrastra la carpeta o selecciona archivos .json/.jsonl.');
+  if (!picker) {
+    throw new Error(
+      locale === 'en'
+        ? 'Your browser does not allow picking folders directly. Drag the folder here or select .json/.jsonl files.'
+        : 'Tu navegador no permite elegir carpetas directamente. Arrastra la carpeta o selecciona archivos .json/.jsonl.'
+    );
+  }
   const dirHandle = await picker();
   const collected: File[] = [];
   const walk = async (handle: FileSystemDirectoryHandle, prefix = ''): Promise<void> => {
@@ -86,6 +94,7 @@ async function pickDirectoryFiles(): Promise<File[]> {
 }
 
 export function RewindFlow() {
+  const { locale } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -102,7 +111,7 @@ export function RewindFlow() {
   const [importStep, setImportStep] = useState<'prompt' | 'files'>('prompt');
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [envName, setEnvName] = useState('Mi equipo');
+  const [envName, setEnvName] = useState(() => (locale === 'en' ? 'My machine' : 'Mi equipo'));
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [timezone, setTimezone] = useState('UTC');
   const [ghUser, setGhUser] = useState('');
@@ -117,12 +126,259 @@ export function RewindFlow() {
   const pasteInputRef = useRef<HTMLTextAreaElement>(null);
   const [hasPastedText, setHasPastedText] = useState(false);
 
+  useEffect(() => {
+    setEnvName(current => {
+      if (locale === 'en' && current === 'Mi equipo') return 'My machine';
+      if (locale === 'es' && current === 'My machine') return 'Mi equipo';
+      return current;
+    });
+  }, [locale]);
+
+  const copy = pick(locale, {
+    es: {
+      ghOnlyMachine: 'Solo GitHub',
+      ghOnlyArchetype: 'Builder en GitHub',
+      ghOnlyNote: 'Solo cuentas de GitHub conectadas en el navegador.',
+      ghOnlyWarn: 'Vista de solo GitHub. Añade archivos .json o logs .jsonl arriba cuando quieras sumar tu actividad con IA.',
+      ghOnlyMethod: 'Consulta directa de cuentas de GitHub en la web.',
+      thisMachine: 'Este equipo',
+      mergeErr: 'No se pudieron combinar los entornos.',
+      invalidFileType: 'Selecciona archivos .json generados por la CLI o logs .jsonl (Claude Code, Codex, Copilot o Antigravity).',
+      batchLimit: 'Importa menos de 75 MB por lote.',
+      fileLimit: (name: string) => `${name}: supera 25 MB. Exporta un solo año.`,
+      envLimit: 'Puedes combinar hasta 8 entornos por colección. Quita uno para añadir otro.',
+      emptyPayload: (name: string) => `${name}: no contiene prompts, actividad de GitHub ni historias elegibles. Comprueba el año y las fuentes.`,
+      noHumanPrompts: (y: number, tz: string, count: number) =>
+        `No se encontraron prompts humanos para ${y} (${tz}) en los ${count} archivos de logs.`,
+      browserNameFallback: 'Navegador',
+      invalidJsonSyntax: 'El archivo no es JSON válido. Elige el archivo generado por la CLI o logs .jsonl.',
+      unsupportedFmt: 'Formato no compatible. Vuelve a exportar con la CLI actual.',
+      emptyFolder: 'No se encontraron archivos .json o .jsonl dentro de esa carpeta.',
+      readFolderErr: 'No se pudo leer la carpeta.',
+      ghUserInvalid: 'Escribe un usuario válido de GitHub (ej. TheYisusMano).',
+      ghFetchErr: 'No se pudo consultar GitHub.',
+      ghTokenErr: 'No se pudo leer GitHub con ese token.',
+      copyCliErr: 'No se pudo copiar. Selecciona los comandos manualmente.',
+      copyPromptErr: 'No se pudo copiar el prompt. Ábrelo abajo y cópialo manualmente.',
+      pastedTooBig: 'El JSON supera 25 MB. Exporta un solo año o divide los entornos en varios archivos.',
+      pastedEmpty: 'El JSON pegado no contiene prompts, actividad de GitHub ni historias elegibles.',
+      pastedGeneratedFallback: 'Generado por IA',
+      pastedInvalidSyntax: 'El texto pegado no es JSON válido. Pega el JSON completo (con o sin bloque ```json).',
+      pastedUnsupported: 'El JSON pegado no coincide con el formato Wrapped.',
+      filePickerAria: 'Archivos de métricas Wrapped',
+      ghUserLabel: 'Usuario de GitHub',
+      ghUserPlaceholder: 'Tu usuario de GitHub',
+      ghReading: 'Leyendo…',
+      ghConnect: 'Conectar GitHub',
+      ghPublic: 'público',
+      ghComplete: 'completo',
+      ghRemoveAria: (login: string) => `Quitar cuenta @${login}`,
+      ghPrivateSummary: '¿Quieres incluir actividad privada y desglose (commits, PRs, reviews)?',
+      ghPrivateNote: 'El token se envía directo desde tu navegador a api.github.com; nunca toca nuestro servidor ni se guarda.',
+      ghTokenLabel: 'Token de GitHub',
+      ghTokenPlaceholder: 'Token fine-grained o classic (read:user)',
+      ghReadToken: 'Leer con token',
+      readingBrowser: 'Leyendo archivos en este navegador…',
+      collEyebrow: 'TU COLECCIÓN · SOLO EN ESTA PESTAÑA',
+      collTitleImports: 'Un año. Todos tus entornos.',
+      collTitleGh: 'Tus cuentas de GitHub.',
+      viewRewind: 'Ver mi Rewind',
+      addFiles: 'Añadir archivos',
+      addFolder: 'Añadir carpeta',
+      startOver: 'Empezar de nuevo',
+      undeclaredYear: 'Año no declarado',
+      promptS: 'prompt',
+      promptP: 'prompts',
+      removeItemAria: (label: string) => `Quitar ${label}`,
+      envHint: 'Activa o desactiva entornos para recalcular todo sin duplicados. Guardar JSON exporta la colección combinada.',
+      selectOneEnv: 'Selecciona al menos un entorno.',
+      loadingDemo: 'Cargando la demo…',
+      emptyRewindTitle: 'Tu Rewind empieza con tus datos.',
+      emptyRewindDesc: 'Importa un archivo para ver tu recorrido. Los resultados privados viven en esta sesión y no se guardan en la URL.',
+      importDataBtn: 'Importar datos',
+      viewDemoBtn: 'Ver la demo',
+      stepLabel: 'PASO',
+      promptTitle1: 'Recupera tus',
+      promptTitle2: 'memorias digitales.',
+      filesTitle1: 'Trae todo',
+      filesTitle2: 'tu universo.',
+      setupTitle: 'Instrucciones para tu asistente',
+      setupDesc: 'Copia las instrucciones y envíaselas a tu asistente. Te devolverá un JSON con tus datos e historias.',
+      envLabel: 'Nombre de este equipo',
+      yearLabel: 'Año',
+      copiedPromptBtn: 'Prompt copiado',
+      copyPromptBtn: 'Copiar instrucciones',
+      copiedPromptSr: 'Instrucciones copiadas al portapapeles.',
+      viewFullPrompt: 'Ver instrucciones completas',
+      receiveTitle: 'Archivos locales',
+      receiveDesc: 'Trae uno o varios archivos. La app los lee en esta pestaña.',
+      dropReading: 'Leyendo archivos…',
+      dropHover: 'Suelta los archivos aquí',
+      dropIdle: 'Arrastra tus archivos JSON',
+      dropReadingSub: 'Estamos preparando tus datos',
+      dropIdleSub: 'O haz clic para elegirlos',
+      pasteLabel: 'Pega aquí el JSON que te devolvió tu asistente:',
+      pastePlaceholder: 'Pega el JSON completo aquí',
+      createWrappedBtn: 'Crear mi Wrapped',
+      haveJsonBtn: 'Ya tengo mi JSON',
+      backPromptBtn: 'Volver al prompt',
+      tryDemoBtn: 'Probar la demo',
+      moreTitle: 'Más formas de añadir datos',
+      moreSub: 'Archivos, carpetas y GitHub',
+      localBadge: 'ARCHIVOS LOCALES',
+      importFolderTitle: 'Importa archivos o carpetas',
+      dropEmptyErr: 'No se encontraron archivos .json o .jsonl en lo que soltaste.',
+      dropZoneTitle: 'Arrastra archivos .json, .jsonl o carpetas',
+      dropZoneBody: 'Acepta wrapped_data.json, exportaciones de DeepSeek (conversations.json) o logs nativos de Copilot, Claude Code, Codex, Antigravity y Gemini CLI.',
+      chooseFiles: 'Elegir archivos',
+      chooseFolder: 'Elegir carpeta',
+      privacyNote: (tz: string) => `Se procesan en esta pestaña (${tz}). Ningún prompt sale de tu navegador.`,
+      whereLogsSummary: '¿Dónde están mis logs? (Mac, Linux y Windows)',
+      macHiddenNote: 'En Mac, las carpetas que empiezan con punto están ocultas: pulsa',
+      macHiddenMid: 'en el selector para verlas, o ábrelas rápido con',
+      optBadge: 'OPCIONAL',
+      addGhTitle: 'Añade tu GitHub',
+      addGhSub: 'Conecta una o varias cuentas para incluir tus contribuciones.',
+      accReadyOne: 'Cuenta lista',
+      accReadyMany: (n: number) => `${n} cuentas listas`,
+      viewGhCardBtn: 'Ver tarjeta de GitHub ahora ↗',
+      combineDemoBtn: 'Combinar con ejemplo de IA',
+      cliSummary: '¿Prefieres ejecutar la CLI open source directamente en tus equipos?',
+      cliCopied: 'Comandos copiados',
+      cliCopy: 'Copiar comandos',
+      cliGuideLink: 'Ver guía completa y cobertura por herramienta ↗',
+    },
+    en: {
+      ghOnlyMachine: 'GitHub only',
+      ghOnlyArchetype: 'GitHub Builder',
+      ghOnlyNote: 'Browser-connected GitHub accounts only.',
+      ghOnlyWarn: 'GitHub-only view. Add .json or .jsonl logs above whenever you want to merge AI activity.',
+      ghOnlyMethod: 'Direct browser query of GitHub accounts.',
+      thisMachine: 'This machine',
+      mergeErr: 'Could not merge environments.',
+      invalidFileType: 'Select CLI-generated .json files or native .jsonl/.json logs (Claude Code, Codex, Copilot, DeepSeek, or Antigravity).',
+      batchLimit: 'Keep each import batch under 75 MB.',
+      fileLimit: (name: string) => `${name}: exceeds 25 MB. Export a single year.`,
+      envLimit: 'You can merge up to 8 machines per collection. Remove one before adding another.',
+      emptyPayload: (name: string) => `${name}: contains no prompts, GitHub activity, or eligible stories. Check the selected year and sources.`,
+      noHumanPrompts: (y: number, tz: string, count: number) =>
+        `No human prompts found for ${y} (${tz}) across ${count} log files.`,
+      browserNameFallback: 'Browser',
+      invalidJsonSyntax: 'File is not valid JSON. Pick the CLI output file or native .jsonl/.json logs.',
+      unsupportedFmt: 'Unsupported file format. Re-export using the latest CLI.',
+      emptyFolder: 'No .json or .jsonl files found inside that folder.',
+      readFolderErr: 'Could not read folder.',
+      ghUserInvalid: 'Enter a valid GitHub username (e.g. TheYisusMano).',
+      ghFetchErr: 'Could not query GitHub.',
+      ghTokenErr: 'Could not read GitHub using that token.',
+      copyCliErr: 'Could not copy. Please select the commands manually.',
+      copyPromptErr: 'Could not copy the prompt. Open it below and copy manually.',
+      pastedTooBig: 'JSON exceeds 25 MB. Export a single year or split machines across files.',
+      pastedEmpty: 'The pasted JSON contains no prompts, GitHub activity, or eligible stories.',
+      pastedGeneratedFallback: 'AI-generated',
+      pastedInvalidSyntax: 'Pasted text is not valid JSON. Paste the complete JSON object (with or without ```json fences).',
+      pastedUnsupported: 'Pasted JSON does not match the Wrapped schema.',
+      filePickerAria: 'Wrapped metrics files',
+      ghUserLabel: 'GitHub username',
+      ghUserPlaceholder: 'Your GitHub username',
+      ghReading: 'Loading…',
+      ghConnect: 'Connect GitHub',
+      ghPublic: 'public',
+      ghComplete: 'full',
+      ghRemoveAria: (login: string) => `Remove @${login}`,
+      ghPrivateSummary: 'Want to include private activity and breakdowns (commits, PRs, reviews)?',
+      ghPrivateNote: 'Your token goes straight from your browser to api.github.com; it never touches our server or gets stored.',
+      ghTokenLabel: 'GitHub token',
+      ghTokenPlaceholder: 'Fine-grained or classic token (read:user)',
+      ghReadToken: 'Fetch with token',
+      readingBrowser: 'Reading files inside your browser…',
+      collEyebrow: 'YOUR COLLECTION · THIS TAB ONLY',
+      collTitleImports: 'One year. All your machines.',
+      collTitleGh: 'Your GitHub accounts.',
+      viewRewind: 'View my Rewind',
+      addFiles: 'Add files',
+      addFolder: 'Add folder',
+      startOver: 'Start over',
+      undeclaredYear: 'Year unspecified',
+      promptS: 'prompt',
+      promptP: 'prompts',
+      removeItemAria: (label: string) => `Remove ${label}`,
+      envHint: 'Toggle machines on or off to recalculate without duplicates. Save JSON exports the merged bundle.',
+      selectOneEnv: 'Select at least one machine.',
+      loadingDemo: 'Loading demo…',
+      emptyRewindTitle: 'Your Rewind starts with your logs.',
+      emptyRewindDesc: 'Import a file to launch your deck. Private results live inside this tab and are never saved in the URL.',
+      importDataBtn: 'Import data',
+      viewDemoBtn: 'View demo',
+      stepLabel: 'STEP',
+      promptTitle1: 'Recover your',
+      promptTitle2: 'digital memories.',
+      filesTitle1: 'Bring your',
+      filesTitle2: 'entire universe.',
+      setupTitle: 'Instructions for your assistant',
+      setupDesc: 'Copy these instructions and send them to your AI assistant. It will return a JSON file with your stats and stories.',
+      envLabel: 'Machine name',
+      yearLabel: 'Year',
+      copiedPromptBtn: 'Prompt copied',
+      copyPromptBtn: 'Copy instructions',
+      copiedPromptSr: 'Instructions copied to clipboard.',
+      viewFullPrompt: 'View full instructions',
+      receiveTitle: 'Local files',
+      receiveDesc: 'Drop one or more files. The app parses everything right in this tab.',
+      dropReading: 'Reading files…',
+      dropHover: 'Drop files here',
+      dropIdle: 'Drag your JSON files here',
+      dropReadingSub: 'Preparing your dataset',
+      dropIdleSub: 'Or click to browse',
+      pasteLabel: 'Paste the JSON returned by your assistant here:',
+      pastePlaceholder: 'Paste the full JSON here',
+      createWrappedBtn: 'Create my Wrapped',
+      haveJsonBtn: 'I already have my JSON',
+      backPromptBtn: 'Back to prompt',
+      tryDemoBtn: 'Try the demo',
+      moreTitle: 'More ways to import data',
+      moreSub: 'Files, folders, and GitHub',
+      localBadge: 'LOCAL FILES',
+      importFolderTitle: 'Import files or folders',
+      dropEmptyErr: 'No .json or .jsonl files were found in what you dropped.',
+      dropZoneTitle: 'Drag .json, .jsonl files, or folders',
+      dropZoneBody: 'Supports wrapped_data.json, DeepSeek exports (conversations.json), and native logs from Copilot, Claude Code, Codex, Antigravity, and Gemini CLI.',
+      chooseFiles: 'Choose files',
+      chooseFolder: 'Choose folder',
+      privacyNote: (tz: string) => `Processed right inside this tab (${tz}). Zero prompts ever leave your browser.`,
+      whereLogsSummary: 'Where are my logs? (Mac, Linux & Windows)',
+      macHiddenNote: 'On Mac, dot-folders are hidden by default: press',
+      macHiddenMid: 'in the file picker to reveal them, or open via',
+      optBadge: 'OPTIONAL',
+      addGhTitle: 'Add your GitHub',
+      addGhSub: 'Connect one or more accounts to include your contribution graph.',
+      accReadyOne: 'Account ready',
+      accReadyMany: (n: number) => `${n} accounts ready`,
+      viewGhCardBtn: 'View GitHub card now ↗',
+      combineDemoBtn: 'Combine with AI sample',
+      cliSummary: 'Prefer running the open-source CLI directly on your machines?',
+      cliCopied: 'Commands copied',
+      cliCopy: 'Copy commands',
+      cliGuideLink: 'View full guide & per-tool coverage ↗',
+    },
+  });
+
   const aiPrompt = useMemo(
-    () => buildAiCollectorPrompt({ environment: envName, year, timezone }),
-    [envName, year, timezone]
+    () => buildAiCollectorPrompt({ environment: envName, year, timezone, locale }),
+    [envName, year, timezone, locale]
   );
 
-  const cliCommand = `git clone ${GITHUB_REPO_URL}.git\ncd ia-wrapped && npm install\n# En cada equipo (usa el mismo --year y --timezone):\nnpm run wrapped -- --year ${year} --environment "${envName || 'Mi Mac'}" --github --out mac.json\nnpm run wrapped -- --year ${year} --environment "Laptop empresa" --github --deepseek ~/Downloads/conversations.json --out empresa.json`;
+  const cliCommand = locale === 'en'
+    ? `git clone ${GITHUB_REPO_URL}.git
+cd ia-wrapped && npm install
+# On each machine (keep the same --year and --timezone):
+npm run wrapped -- --year ${year} --environment "${envName || 'My Mac'}" --github --out mac.json
+npm run wrapped -- --year ${year} --environment "Work Laptop" --github --deepseek ~/Downloads/conversations.json --out work.json`
+    : `git clone ${GITHUB_REPO_URL}.git
+cd ia-wrapped && npm install
+# En cada equipo (usa el mismo --year y --timezone):
+npm run wrapped -- --year ${year} --environment "${envName || 'Mi Mac'}" --github --out mac.json
+npm run wrapped -- --year ${year} --environment "Laptop empresa" --github --deepseek ~/Downloads/conversations.json --out empresa.json`;
 
   useEffect(() => {
     try {
@@ -216,11 +472,11 @@ export function RewindFlow() {
             githubAccounts: ghMerged.githubAccounts,
             coverage: {
               year,
-              sources: [{ name: 'GitHub', status: 'included', files: ghMerged.githubAccounts.length, note: 'Solo cuentas de GitHub conectadas en el navegador.' }],
-              warnings: ['Vista de solo GitHub. Añade archivos .json o logs .jsonl arriba cuando quieras sumar tu actividad con IA.'],
+              sources: [{ name: 'GitHub', status: 'included', files: ghMerged.githubAccounts.length, note: copy.ghOnlyNote }],
+              warnings: [copy.ghOnlyWarn],
               excludedRecords: 0,
               includesText: false,
-              method: 'Consulta directa de cuentas de GitHub en la web.',
+              method: copy.ghOnlyMethod,
             },
             pro: {
               dateRange: { firstDate: '', lastDate: '', totalActiveDays: 0, maxStreak: 0 },
@@ -235,13 +491,13 @@ export function RewindFlow() {
           id: 'local',
           slug: 'local',
           handle: ghMerged.githubAccounts[0]?.login || 'builder',
-          machineLabel: 'Solo GitHub',
+          machineLabel: copy.ghOnlyMachine,
           anonymousMode: true,
           includeInLeaderboard: false,
           verifiedMcp: false,
           isDemo: false,
           year,
-          archetype: 'Builder en GitHub',
+          archetype: copy.ghOnlyArchetype,
           sourceHash: 'local',
           createdAt: payload.generatedAt,
           stats: extractSubmissionStats(payload),
@@ -286,13 +542,13 @@ export function RewindFlow() {
         id: 'local',
         slug: 'local',
         handle: ghMerged.githubAccounts[0]?.login || (allDemo ? 'demo-builder' : 'builder'),
-        machineLabel: payload.environment?.label || 'Este equipo',
+        machineLabel: payload.environment?.label || copy.thisMachine,
         anonymousMode: true,
         includeInLeaderboard: false,
         verifiedMcp: false,
         isDemo: allDemo && extraGithubAccounts.length === 0,
         year: payload.coverage?.year || Number(payload.pro.dateRange.lastDate.slice(0, 4)) || year,
-        archetype: computeArchetype(payload),
+        archetype: translateArchetype(computeArchetype(payload), locale),
         sourceHash: 'local',
         createdAt: payload.generatedAt,
         stats: extractSubmissionStats(payload),
@@ -302,11 +558,11 @@ export function RewindFlow() {
     } catch (e) {
       return {
         submission: null,
-        error: e instanceof Error ? e.message : 'No se pudieron combinar los entornos.',
+        error: e instanceof Error ? e.message : copy.mergeErr,
         githubAccounts: extraGithubAccounts,
       };
     }
-  }, [imports, extraGithubAccounts, removedGithubLogins, githubOnlyView, timezone, year]);
+  }, [imports, extraGithubAccounts, removedGithubLogins, githubOnlyView, timezone, year, locale, copy]);
 
   useEffect(() => {
     if (!revealRequested) return;
@@ -324,12 +580,12 @@ export function RewindFlow() {
       const jsonFiles = list.filter(f => f.name.toLowerCase().endsWith('.json'));
       const jsonlFiles = list.filter(f => f.name.toLowerCase().endsWith('.jsonl'));
       if (!jsonFiles.length && !jsonlFiles.length) {
-        throw new Error('Selecciona archivos .json generados por la CLI o logs .jsonl (Claude Code, Codex o Antigravity).');
+        throw new Error(copy.invalidFileType);
       }
 
       const maxBatch = 75 * 1024 * 1024;
       if (list.reduce((n, f) => n + f.size, 0) > maxBatch) {
-        throw new Error('Importa menos de 75 MB por lote.');
+        throw new Error(copy.batchLimit);
       }
 
       const added: Imported[] = [];
@@ -337,7 +593,7 @@ export function RewindFlow() {
 
       if (jsonFiles.length) {
         for (const file of jsonFiles) {
-          if (file.size > 25 * 1024 * 1024) throw new Error(`${file.name}: supera 25 MB. Exporta un solo año.`);
+          if (file.size > 25 * 1024 * 1024) throw new Error(copy.fileLimit(file.name));
           const text = await file.text();
           const parsedJson = JSON.parse(text);
           const isDeepSeekShape =
@@ -359,11 +615,11 @@ export function RewindFlow() {
             continue;
           }
           if (imports.length + added.length + 1 > 8) {
-            throw new Error('Puedes combinar hasta 8 entornos por colección. Quita uno para añadir otro.');
+            throw new Error(copy.envLimit);
           }
           const payload = sanitizePayload(normalizeRewindImport(parsedJson), true, true);
           if (!payload.pro.totals.humanPrompts && !payload.github && !payload.editorial?.stories?.length) {
-            throw new Error(`${file.name}: no contiene prompts, actividad de GitHub ni historias elegibles. Comprueba el año y las fuentes.`);
+            throw new Error(copy.emptyPayload(file.name));
           }
           added.push({ id: crypto.randomUUID(), name: file.name, payload, selected: true, isDemo: false });
         }
@@ -381,7 +637,7 @@ export function RewindFlow() {
 
       if (rawLogs.length) {
         if (imports.length + added.length + 1 > 8) {
-          throw new Error('Puedes combinar hasta 8 entornos por colección. Quita uno para añadir otro.');
+          throw new Error(copy.envLimit);
         }
         const parsed = await extractBrowserJsonlLogs(rawLogs, {
           environment: envName,
@@ -389,11 +645,11 @@ export function RewindFlow() {
           timezone,
         });
         if (!parsed.pro.totals.humanPrompts) {
-          throw new Error(`No se encontraron prompts humanos para ${year} (${timezone}) en los ${rawLogs.length} archivos de logs.`);
+          throw new Error(copy.noHumanPrompts(year, timezone, rawLogs.length));
         }
         added.push({
           id: crypto.randomUUID(),
-          name: `${envName || 'Navegador'} (${rawLogs.length} logs)`,
+          name: `${envName || copy.browserNameFallback} (${rawLogs.length} logs)`,
           payload: parsed,
           selected: true,
           isDemo: false,
@@ -405,10 +661,10 @@ export function RewindFlow() {
     } catch (e) {
       setError(
         e instanceof SyntaxError
-          ? 'El archivo no es JSON válido. Elige el archivo generado por la CLI o logs .jsonl.'
+          ? copy.invalidJsonSyntax
           : e instanceof Error && !e.message.startsWith('[')
             ? e.message
-            : 'Formato no compatible. Vuelve a exportar con la CLI actual.'
+            : copy.unsupportedFmt
       );
     } finally {
       setLoading(false);
@@ -419,12 +675,12 @@ export function RewindFlow() {
   async function handleFolderPick() {
     setError('');
     try {
-      const files = await pickDirectoryFiles();
+      const files = await pickDirectoryFiles(locale);
       if (files.length) await read(files);
-      else setError('No se encontraron archivos .json o .jsonl dentro de esa carpeta.');
+      else setError(copy.emptyFolder);
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return;
-      setError(e instanceof Error ? e.message : 'No se pudo leer la carpeta.');
+      setError(e instanceof Error ? e.message : copy.readFolderErr);
     }
   }
 
@@ -432,7 +688,7 @@ export function RewindFlow() {
     setGhError('');
     const clean = ghUser.trim().replace(/^@/, '');
     if (!GITHUB_USERNAME_RE.test(clean)) {
-      setGhError('Escribe un usuario válido de GitHub (ej. TheYisusMano).');
+      setGhError(copy.ghUserInvalid);
       return;
     }
     setGhLoading(true);
@@ -440,11 +696,11 @@ export function RewindFlow() {
       const targetYear = combined.submission?.year || year;
       const res = await fetch(`/api/github?username=${encodeURIComponent(clean)}&year=${targetYear}`);
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'No se pudo consultar GitHub.');
+      if (!res.ok) throw new Error(data.error || copy.ghFetchErr);
       upsertGithubAccount(data);
       setGhUser('');
     } catch (e) {
-      setGhError(e instanceof Error ? e.message : 'No se pudo consultar GitHub.');
+      setGhError(e instanceof Error ? e.message : copy.ghFetchErr);
     } finally {
       setGhLoading(false);
     }
@@ -459,7 +715,7 @@ export function RewindFlow() {
       upsertGithubAccount(summary);
       setGhToken('');
     } catch (e) {
-      setGhError(e instanceof Error ? e.message : 'No se pudo leer GitHub con ese token.');
+      setGhError(e instanceof Error ? e.message : copy.ghTokenErr);
     } finally {
       setGhLoading(false);
     }
@@ -470,7 +726,7 @@ export function RewindFlow() {
       await navigator.clipboard.writeText(cliCommand);
       setCopied(true);
     } catch {
-      setError('No se pudo copiar. Selecciona los comandos manualmente.');
+      setError(copy.copyCliErr);
     }
   }
 
@@ -480,7 +736,7 @@ export function RewindFlow() {
       setPromptCopied(true);
       setTimeout(() => setPromptCopied(false), 3000);
     } catch {
-      setError('No se pudo copiar el prompt. Ábrelo abajo y cópialo manualmente.');
+      setError(copy.copyPromptErr);
     }
   }
 
@@ -489,17 +745,17 @@ export function RewindFlow() {
     try {
       const rawText = pasteInputRef.current?.value ?? '';
       if (imports.length + 1 > 8) {
-        throw new Error('Puedes combinar hasta 8 entornos por colección. Quita uno para añadir otro.');
+        throw new Error(copy.envLimit);
       }
       if (new Blob([rawText]).size > 25 * 1024 * 1024) {
-        throw new Error('El JSON supera 25 MB. Exporta un solo año o divide los entornos en varios archivos.');
+        throw new Error(copy.pastedTooBig);
       }
       const raw = parsePastedWrappedJson(rawText);
       const payload = sanitizePayload(normalizeRewindImport(raw), true, true);
       if (!payload.pro.totals.humanPrompts && !payload.github && !payload.editorial?.stories?.length) {
-        throw new Error('El JSON pegado no contiene prompts, actividad de GitHub ni historias elegibles.');
+        throw new Error(copy.pastedEmpty);
       }
-      const label = payload.environment?.label || envName || 'Generado por IA';
+      const label = payload.environment?.label || envName || copy.pastedGeneratedFallback;
       setRevealRequested(true);
       setImports(prev => [...prev, { id: crypto.randomUUID(), name: `${label}.json`, payload, selected: true, isDemo: false }]);
       if (pasteInputRef.current) pasteInputRef.current.value = '';
@@ -508,10 +764,10 @@ export function RewindFlow() {
     } catch (e) {
       setError(
         e instanceof SyntaxError
-          ? 'El texto pegado no es JSON válido. Pega el JSON completo (con o sin bloque ```json).'
+          ? copy.pastedInvalidSyntax
           : e instanceof Error && !e.message.startsWith('[')
             ? e.message
-            : 'El JSON pegado no coincide con el formato Wrapped.'
+            : copy.pastedUnsupported
       );
     }
   }
@@ -523,7 +779,7 @@ export function RewindFlow() {
       type="file"
       multiple
       accept=".json,.jsonl,application/json"
-      aria-label="Archivos de métricas Wrapped"
+      aria-label={copy.filePickerAria}
       onChange={e => {
         if (e.target.files?.length) void read(e.target.files);
       }}
@@ -533,11 +789,11 @@ export function RewindFlow() {
   const githubBox = (
     <div className="github-connect">
       <div className="github-connect-row">
-        <label className="sr-only" htmlFor="gh-user">Usuario de GitHub</label>
+        <label className="sr-only" htmlFor="gh-user">{copy.ghUserLabel}</label>
         <input
           id="gh-user"
           className="field"
-          placeholder="Tu usuario de GitHub"
+          placeholder={copy.ghUserPlaceholder}
           value={ghUser}
           onChange={e => setGhUser(e.target.value)}
           onKeyDown={e => {
@@ -549,7 +805,7 @@ export function RewindFlow() {
         />
         <button className="secondary-action" type="button" disabled={ghLoading} onClick={() => void connectPublicGitHub()}>
           <Github size={16} />
-          {ghLoading ? 'Leyendo…' : 'Conectar GitHub'}
+          {ghLoading ? copy.ghReading : copy.ghConnect}
         </button>
       </div>
       {combined.githubAccounts.length > 0 && (
@@ -558,9 +814,9 @@ export function RewindFlow() {
             <span key={acc.login} className="gh-chip">
               <Github size={13} />
               <span>
-                @{acc.login} · {acc.totalContributions.toLocaleString('es-ES')} ({acc.mode === 'public' ? 'público' : 'completo'})
+                @{acc.login} · {fmtNumber(acc.totalContributions, locale)} ({acc.mode === 'public' ? copy.ghPublic : copy.ghComplete})
               </span>
-              <button type="button" aria-label={`Quitar cuenta @${acc.login}`} onClick={() => removeGithubAccount(acc.login)}>
+              <button type="button" aria-label={copy.ghRemoveAria(acc.login)} onClick={() => removeGithubAccount(acc.login)}>
                 <X size={13} />
               </button>
             </span>
@@ -569,20 +825,20 @@ export function RewindFlow() {
       )}
       {ghError && <p className="notice error" role="alert">{ghError}</p>}
       <details className="disclosure">
-        <summary>¿Quieres incluir actividad privada y desglose (commits, PRs, reviews)?</summary>
-        <p className="fine-print">El token se envía directo desde tu navegador a api.github.com; nunca toca nuestro servidor ni se guarda.</p>
+        <summary>{copy.ghPrivateSummary}</summary>
+        <p className="fine-print">{copy.ghPrivateNote}</p>
         <div className="github-connect-row" style={{ marginTop: 10 }}>
-          <label className="sr-only" htmlFor="gh-token">Token de GitHub</label>
+          <label className="sr-only" htmlFor="gh-token">{copy.ghTokenLabel}</label>
           <input
             id="gh-token"
             type="password"
             className="field"
-            placeholder="Token fine-grained o classic (read:user)"
+            placeholder={copy.ghTokenPlaceholder}
             value={ghToken}
             onChange={e => setGhToken(e.target.value)}
           />
           <button className="secondary-action" type="button" disabled={ghLoading} onClick={() => void connectTokenGitHub()}>
-            Leer con token
+            {copy.ghReadToken}
           </button>
         </div>
       </details>
@@ -593,7 +849,7 @@ export function RewindFlow() {
     <HubShell>
       {picker}
       {loading && <p className="notice upload-progress" role="status">
-        <Loader2 size={16} aria-hidden="true" /> Leyendo archivos en este navegador…
+        <Loader2 size={16} aria-hidden="true" /> {copy.readingBrowser}
       </p>}
       {resultsPage && combined.submission && (
         <AuraWrappedViewer
@@ -608,21 +864,21 @@ export function RewindFlow() {
           <section className="environment-panel panel">
             <div className="data-heading">
               <div>
-                <p className="eyebrow">TU COLECCIÓN · SOLO EN ESTA PESTAÑA</p>
-                <h2>{imports.length > 0 ? 'Un año. Todos tus entornos.' : 'Tus cuentas de GitHub.'}</h2>
+                <p className="eyebrow">{copy.collEyebrow}</p>
+                <h2>{imports.length > 0 ? copy.collTitleImports : copy.collTitleGh}</h2>
               </div>
               <div className="actions" style={{ margin: 0 }}>
-                {!resultsPage && combined.submission && <Link className="primary-action" href="/rewind">Ver mi Rewind <ArrowDownRight size={16} aria-hidden="true" /></Link>}
+                {!resultsPage && combined.submission && <Link className="primary-action" href="/rewind">{copy.viewRewind} <ArrowDownRight size={16} aria-hidden="true" /></Link>}
                 <button className="secondary-action" disabled={loading} onClick={() => input.current?.click()}>
-                  <Plus size={16} /> Añadir archivos
+                  <Plus size={16} /> {copy.addFiles}
                 </button>
                 {canPickFolder && (
                   <button className="secondary-action" disabled={loading} onClick={() => void handleFolderPick()}>
-                    <FolderOpen size={16} /> Añadir carpeta
+                    <FolderOpen size={16} /> {copy.addFolder}
                   </button>
                 )}
                 <button className="text-action" type="button" onClick={resetAll}>
-                  <RotateCcw size={15} /> Empezar de nuevo
+                  <RotateCcw size={15} /> {copy.startOver}
                 </button>
               </div>
             </div>
@@ -640,13 +896,13 @@ export function RewindFlow() {
                         <span>
                           <strong>{item.payload.environment?.label || item.name}</strong>
                           <small>
-                            {item.payload.coverage?.year || 'Año no declarado'} · {item.payload.pro.totals.humanPrompts.toLocaleString('es-ES')}{' '}
-                            {item.payload.pro.totals.humanPrompts === 1 ? 'prompt' : 'prompts'} · {item.payload.timezone}
+                            {item.payload.coverage?.year || copy.undeclaredYear} · {fmtNumber(item.payload.pro.totals.humanPrompts, locale)}{' '}
+                            {item.payload.pro.totals.humanPrompts === 1 ? copy.promptS : copy.promptP} · {item.payload.timezone}
                           </small>
                         </span>
                       </label>
                       <button
-                        aria-label={`Quitar ${item.payload.environment?.label || item.name}`}
+                        aria-label={copy.removeItemAria(item.payload.environment?.label || item.name)}
                         onClick={() => setImports(prev => prev.filter(i => i.id !== item.id))}
                       >
                         <X size={16} />
@@ -654,44 +910,42 @@ export function RewindFlow() {
                     </div>
                   ))}
                 </div>
-                <p className="fine-print">
-                  Activa o desactiva entornos para recalcular todo sin duplicados. Guardar JSON exporta la colección combinada.
-                </p>
+                <p className="fine-print">{copy.envHint}</p>
               </>
             )}
             <div className="github-attach-bar">{githubBox}</div>
           </section>
           {error && <p className="notice error" role="alert">{error}</p>}
           {combined.error && <p className="notice error" role="alert">{combined.error}</p>}
-          {!combined.submission && !combined.error && <p className="notice">Selecciona al menos un entorno.</p>}
+          {!combined.submission && !combined.error && <p className="notice">{copy.selectOneEnv}</p>}
         </>
       ) : resultsPage ? (
         <section className="rewind-empty panel">
-          <h1>{wantsDemo ? 'Cargando la demo…' : 'Tu Rewind empieza con tus datos.'}</h1>
+          <h1>{wantsDemo ? copy.loadingDemo : copy.emptyRewindTitle}</h1>
           {!wantsDemo && <>
-            <p>Importa un archivo para ver tu recorrido. Los resultados privados viven en esta sesión y no se guardan en la URL.</p>
-            <Link href="/upload" className="primary-action">Importar datos</Link>
-            <Link href="/rewind?demo=1" className="text-action">Ver la demo</Link>
+            <p>{copy.emptyRewindDesc}</p>
+            <Link href="/upload" className="primary-action">{copy.importDataBtn}</Link>
+            <Link href="/rewind?demo=1" className="text-action">{copy.viewDemoBtn}</Link>
           </>}
         </section>
       ) : (
         <>
           <div className="rewind-import-flow">
             <div className="rewind-flow-progress" aria-hidden="true"><span /><span data-current={importStep === 'files'} /></div>
-            <p className="eyebrow">PASO {importStep === 'prompt' ? '01' : '02'} / 02</p>
-            <h1 ref={importHeading} tabIndex={-1}>{importStep === 'prompt' ? <>Recupera tus<br /><em>memorias digitales.</em></> : <>Trae todo<br /><em>tu universo.</em></>}</h1>
+            <p className="eyebrow">{copy.stepLabel} {importStep === 'prompt' ? '01' : '02'} / 02</p>
+            <h1 ref={importHeading} tabIndex={-1}>{importStep === 'prompt' ? <>{copy.promptTitle1}<br /><em>{copy.promptTitle2}</em></> : <>{copy.filesTitle1}<br /><em>{copy.filesTitle2}</em></>}</h1>
             {error && <p className="notice error upload-error" role="alert">{error}</p>}
             <div className="rewind-import-workbench" key={importStep}>
             {importStep === 'prompt' ? <section className="rewind-import-panel rewind-import-setup" aria-labelledby="import-setup-title">
-              <h2 id="import-setup-title">Instrucciones para tu asistente</h2>
-              <p>Copia las instrucciones y envíaselas a tu asistente. Te devolverá un JSON con tus datos e historias.</p>
+              <h2 id="import-setup-title">{copy.setupTitle}</h2>
+              <p>{copy.setupDesc}</p>
               <div className="env-inputs">
                 <div>
-                  <label className="field-label" htmlFor="env-name">Nombre de este equipo</label>
+                  <label className="field-label" htmlFor="env-name">{copy.envLabel}</label>
                   <input id="env-name" className="field" maxLength={40} value={envName} onChange={e => setEnvName(e.target.value)} />
                 </div>
                 <div>
-                  <label className="field-label" htmlFor="env-year">Año</label>
+                  <label className="field-label" htmlFor="env-year">{copy.yearLabel}</label>
                   <input id="env-year" type="number" className="field" min={2000} max={2100} value={year}
                     onChange={e => setYear(Number(e.target.value) || new Date().getFullYear())} />
                 </div>
@@ -700,16 +954,16 @@ export function RewindFlow() {
                 <span className="rewind-copy-icon" data-copied={promptCopied}>
                   <Copy size={17} aria-hidden="true" /><Check size={17} aria-hidden="true" />
                 </span>
-                {promptCopied ? 'Prompt copiado' : 'Copiar instrucciones'}
+                {promptCopied ? copy.copiedPromptBtn : copy.copyPromptBtn}
               </button>
-              <span className="sr-only" role="status">{promptCopied ? 'Instrucciones copiadas al portapapeles.' : ''}</span>
+              <span className="sr-only" role="status">{promptCopied ? copy.copiedPromptSr : ''}</span>
               <details className="disclosure">
-                <summary>Ver instrucciones completas</summary>
+                <summary>{copy.viewFullPrompt}</summary>
                 <pre className="code-block">{aiPrompt}</pre>
               </details>
             </section> : <section className="rewind-import-panel rewind-import-receive" aria-labelledby="import-receive-title">
-              <h2 id="import-receive-title">Archivos locales</h2>
-              <p>Trae uno o varios archivos. La app los lee en esta pestaña.</p>
+              <h2 id="import-receive-title">{copy.receiveTitle}</h2>
+              <p>{copy.receiveDesc}</p>
               <button type="button" className={`rewind-import-drop${dragging ? ' is-dragging' : ''}`}
                 disabled={loading}
                 onClick={() => input.current?.click()}
@@ -723,21 +977,21 @@ export function RewindFlow() {
                 <span className="rewind-drop-icon">
                   {loading ? <Loader2 size={25} className="rewind-drop-spinner" aria-hidden="true" /> : <FileJson size={25} aria-hidden="true" />}
                 </span>
-                <strong>{loading ? 'Leyendo archivos…' : dragging ? 'Suelta los archivos aquí' : 'Arrastra tus archivos JSON'}</strong>
-                <span>{loading ? 'Estamos preparando tus datos' : 'O haz clic para elegirlos'}</span>
+                <strong>{loading ? copy.dropReading : dragging ? copy.dropHover : copy.dropIdle}</strong>
+                <span>{loading ? copy.dropReadingSub : copy.dropIdleSub}</span>
               </button>
               <div className="rewind-paste">
-                <label className="field-label" htmlFor="paste-json">Pega aquí el JSON que te devolvió tu asistente:</label>
+                <label className="field-label" htmlFor="paste-json">{copy.pasteLabel}</label>
                 <textarea
                   ref={pasteInputRef}
                   id="paste-json"
                   className="field json-textarea"
                   rows={3}
-                  placeholder="Pega el JSON completo aquí"
+                  placeholder={copy.pastePlaceholder}
                   onInput={e => setHasPastedText(e.currentTarget.value.trim().length > 0)}
                 />
                 <button className="secondary-action" type="button" disabled={loading || !hasPastedText} onClick={importPastedJson}>
-                  Crear mi Wrapped <ArrowDownRight size={16} aria-hidden="true" />
+                  {copy.createWrappedBtn} <ArrowDownRight size={16} aria-hidden="true" />
                 </button>
               </div>
             </section>}
@@ -745,20 +999,20 @@ export function RewindFlow() {
 
             <div className="rewind-flow-actions">
               {importStep === 'prompt' ? (
-                <button className="secondary-action" type="button" onClick={() => goToImportStep('files')}>Ya tengo mi JSON <ArrowDownRight size={16} aria-hidden="true" /></button>
+                <button className="secondary-action" type="button" onClick={() => goToImportStep('files')}>{copy.haveJsonBtn} <ArrowDownRight size={16} aria-hidden="true" /></button>
               ) : (
-                <button className="secondary-action" type="button" onClick={() => goToImportStep('prompt')}>Volver al prompt</button>
+                <button className="secondary-action" type="button" onClick={() => goToImportStep('prompt')}>{copy.backPromptBtn}</button>
               )}
-              <button className="text-action demo-link" type="button" onClick={loadDemo}><Sparkles size={16} aria-hidden="true" /> Probar la demo</button>
+              <button className="text-action demo-link" type="button" onClick={loadDemo}><Sparkles size={16} aria-hidden="true" /> {copy.tryDemoBtn}</button>
             </div>
           </div>
 
           <details className="upload-more">
-            <summary>Más formas de añadir datos <span>Archivos, carpetas y GitHub</span></summary>
+            <summary>{copy.moreTitle} <span>{copy.moreSub}</span></summary>
           <div className="upload-layout upload-alternatives">
             <section className="panel">
-              <span className="badge-label">ARCHIVOS LOCALES</span>
-              <h2 style={{ marginTop: 18 }}>Importa archivos o carpetas</h2>
+              <span className="badge-label">{copy.localBadge}</span>
+              <h2 style={{ marginTop: 18 }}>{copy.importFolderTitle}</h2>
               <div
                 className={`drop-zone ${dragging ? 'dragging' : ''}`}
                 onDragOver={e => {
@@ -771,62 +1025,74 @@ export function RewindFlow() {
                   setDragging(false);
                   void readDroppedFiles(e.dataTransfer).then(files => {
                     if (files.length) return read(files);
-                    setError('No se encontraron archivos .json o .jsonl en lo que soltaste.');
+                    setError(copy.dropEmptyErr);
                   });
                 }}
               >
                 <FileJson size={30} />
-                <h3>Arrastra archivos .json, .jsonl o carpetas</h3>
-                <p>Acepta wrapped_data.json, exportaciones de DeepSeek (conversations.json) o logs nativos de Copilot, Claude Code, Codex, Antigravity y Gemini CLI.</p>
+                <h3>{copy.dropZoneTitle}</h3>
+                <p>{copy.dropZoneBody}</p>
                 <div className="actions" style={{ margin: '10px 0 0', justifyContent: 'center' }}>
                   <button className="secondary-action" type="button" disabled={loading} onClick={() => input.current?.click()}>
                     <FolderOpen size={16} />
-                    {loading ? 'Leyendo archivos…' : 'Elegir archivos'}
+                    {loading ? copy.dropReading : copy.chooseFiles}
                   </button>
                   {canPickFolder && (
                     <button className="secondary-action" type="button" disabled={loading} onClick={() => void handleFolderPick()}>
-                      Elegir carpeta
+                      {copy.chooseFolder}
                     </button>
                   )}
                 </div>
               </div>
               <p className="fine-print">
-                <ShieldCheck size={15} /> Se procesan en esta pestaña ({timezone}). Ningún prompt sale de tu navegador.
+                <ShieldCheck size={15} /> {copy.privacyNote(timezone)}
               </p>
               <details className="disclosure">
-                <summary>¿Dónde están mis logs? (Mac, Linux y Windows)</summary>
+                <summary>{copy.whereLogsSummary}</summary>
                 <p style={{ marginTop: 8 }}>
-                  En Mac, las carpetas que empiezan con punto están ocultas: pulsa <code>Cmd + Shift + .</code> en el selector para verlas, o ábrelas rápido con <code>open ~/.claude/projects ~/.codex/sessions ~/.gemini/tmp</code>.
+                  {copy.macHiddenNote} <code>Cmd + Shift + .</code> {copy.macHiddenMid} <code>open ~/.claude/projects ~/.codex/sessions ~/.gemini/tmp</code>.
                 </p>
-                <ul>
-                  <li><strong>Claude Code:</strong> <code>~/.claude/projects</code></li>
-                  <li><strong>Codex:</strong> <code>~/.codex/sessions</code></li>
-                  <li><strong>Gemini CLI:</strong> <code>~/.gemini/tmp</code> (carpeta <code>chats</code>)</li>
-                  <li><strong>Antigravity:</strong> <code>~/.gemini/antigravity/brain</code> o <code>antigravity-cli/brain</code></li>
-                  <li><strong>GitHub Copilot:</strong> <code>chatSessions/*.json|jsonl</code> en <code>Code/User/workspaceStorage</code> o <code>~/.copilot/session-state</code></li>
-                  <li><strong>DeepSeek Web:</strong> tu exportación oficial <code>conversations.json</code> (o usa <code>--deepseek ruta</code> en la CLI)</li>
-                  <li><strong>Cursor / T3 Code:</strong> usa el prompt para tu IA o la CLI (leen SQLite local).</li>
-                </ul>
+                {locale === 'en' ? (
+                  <ul>
+                    <li><strong>Claude Code:</strong> <code>~/.claude/projects</code></li>
+                    <li><strong>Codex:</strong> <code>~/.codex/sessions</code></li>
+                    <li><strong>Gemini CLI:</strong> <code>~/.gemini/tmp</code> (<code>chats</code> folder)</li>
+                    <li><strong>Antigravity:</strong> <code>~/.gemini/antigravity/brain</code> or <code>antigravity-cli/brain</code></li>
+                    <li><strong>GitHub Copilot:</strong> <code>chatSessions/*.json|jsonl</code> under <code>Code/User/workspaceStorage</code> or <code>~/.copilot/session-state</code></li>
+                    <li><strong>DeepSeek Web:</strong> official <code>conversations.json</code> export (or run <code>--deepseek path</code> via CLI)</li>
+                    <li><strong>Cursor / T3 Code:</strong> use the AI prompt or CLI (they read local SQLite databases).</li>
+                  </ul>
+                ) : (
+                  <ul>
+                    <li><strong>Claude Code:</strong> <code>~/.claude/projects</code></li>
+                    <li><strong>Codex:</strong> <code>~/.codex/sessions</code></li>
+                    <li><strong>Gemini CLI:</strong> <code>~/.gemini/tmp</code> (carpeta <code>chats</code>)</li>
+                    <li><strong>Antigravity:</strong> <code>~/.gemini/antigravity/brain</code> o <code>antigravity-cli/brain</code></li>
+                    <li><strong>GitHub Copilot:</strong> <code>chatSessions/*.json|jsonl</code> en <code>Code/User/workspaceStorage</code> o <code>~/.copilot/session-state</code></li>
+                    <li><strong>DeepSeek Web:</strong> tu exportación oficial <code>conversations.json</code> (o usa <code>--deepseek ruta</code> en la CLI)</li>
+                    <li><strong>Cursor / T3 Code:</strong> usa el prompt para tu IA o la CLI (leen SQLite local).</li>
+                  </ul>
+                )}
               </details>
             </section>
 
             <section className="panel">
-              <span className="badge-label">OPCIONAL</span>
-              <h2 style={{ marginTop: 18 }}>Añade tu GitHub</h2>
-              <p>Conecta una o varias cuentas para incluir tus contribuciones.</p>
+              <span className="badge-label">{copy.optBadge}</span>
+              <h2 style={{ marginTop: 18 }}>{copy.addGhTitle}</h2>
+              <p>{copy.addGhSub}</p>
               {githubBox}
               {extraGithubAccounts.length > 0 && (
                 <div className="notice" style={{ marginTop: 14 }}>
                   <p style={{ margin: 0 }}>
-                    {extraGithubAccounts.length === 1 ? 'Cuenta lista' : `${extraGithubAccounts.length} cuentas listas`}:{' '}
+                    {extraGithubAccounts.length === 1 ? copy.accReadyOne : copy.accReadyMany(extraGithubAccounts.length)}:{' '}
                     <strong>{extraGithubAccounts.map(a => `@${a.login}`).join(' + ')}</strong>.
                   </p>
                   <div className="actions" style={{ margin: '10px 0 0' }}>
                     <button className="primary-action" type="button" onClick={() => { setRevealRequested(true); setGithubOnlyView(true); }}>
-                      Ver tarjeta de GitHub ahora ↗
+                      {copy.viewGhCardBtn}
                     </button>
                     <button className="text-action" type="button" onClick={loadDemo}>
-                      Combinar con ejemplo de IA
+                      {copy.combineDemoBtn}
                     </button>
                   </div>
                 </div>
@@ -836,17 +1102,23 @@ export function RewindFlow() {
           </details>
 
           <details className="panel disclosure" style={{ marginTop: 18 }}>
-            <summary><strong>¿Prefieres ejecutar la CLI open source directamente en tus equipos?</strong></summary>
-            <p style={{ marginTop: 10 }}>
-              Lee automáticamente Claude Code, Codex, Cursor (SQLite), Gemini CLI, T3 Code (SQLite), Antigravity y <code>gh</code>. Genera un <code>.json</code> en cada máquina con el mismo <code>--year</code> y <code>--timezone</code> y súbelos todos arriba:
-            </p>
+            <summary><strong>{copy.cliSummary}</strong></summary>
+            {locale === 'en' ? (
+              <p style={{ marginTop: 10 }}>
+                Automatically reads GitHub Copilot, DeepSeek, Claude Code, Codex, Cursor (SQLite), Gemini CLI, T3 Code (SQLite), Antigravity, and <code>gh</code>. Generate a <code>.json</code> on each machine with matching <code>--year</code> and <code>--timezone</code>, then drop them all above:
+              </p>
+            ) : (
+              <p style={{ marginTop: 10 }}>
+                Lee automáticamente GitHub Copilot, DeepSeek, Claude Code, Codex, Cursor (SQLite), Gemini CLI, T3 Code (SQLite), Antigravity y <code>gh</code>. Genera un <code>.json</code> en cada máquina con el mismo <code>--year</code> y <code>--timezone</code> y súbelos todos arriba:
+              </p>
+            )}
             <pre className="code-block">{cliCommand}</pre>
             <button className="text-action" type="button" onClick={copyCli}>
               <Copy size={14} />
-              {copied ? 'Comandos copiados' : 'Copiar comandos'}
+              {copied ? copy.cliCopied : copy.cliCopy}
             </button>
             <div style={{ marginTop: 8 }}>
-              <Link className="text-action" href="/repo">Ver guía completa y cobertura por herramienta ↗</Link>
+              <Link className="text-action" href="/repo">{copy.cliGuideLink}</Link>
             </div>
           </details>
         </>

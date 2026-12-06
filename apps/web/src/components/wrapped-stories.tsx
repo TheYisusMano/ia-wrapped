@@ -29,6 +29,8 @@ import {
   type RewindCatalogId,
   type WrappedPayload,
 } from '@ai-wrapped/core';
+import { useI18n } from '@/components/i18n-provider';
+import { fmtNumber, pick, translateArchetype, WEEKDAY_LONG, type Locale } from '@/lib/i18n';
 import { RewindArt } from './rewind-art';
 import { monthLabel, type Chapter } from './wrapped-chapters';
 import { getMemeSticker } from '@/lib/meme-library';
@@ -148,6 +150,59 @@ const CATALOG_VISUALS: Record<RewindCatalogId, CatalogVisualSpec> = {
   prediction: { visualKind: 'cinema-ticket', layout: 'quote', theme: 'blue', badge: 'ORÁCULO' },
 };
 
+const CATALOG_BADGE_EN: Partial<Record<RewindCatalogId, string>> = {
+  personality: 'DEV ARCHETYPE',
+  'tech-age': 'TECH AGE',
+  'ai-soulmate': 'IDEAL MATCH',
+  'love-language': 'LOVE LANGUAGE',
+  'tech-zodiac': 'DEV HOROSCOPE',
+  perfectionism: 'POLISH MODE',
+  collaboration: 'CO-PILOTING',
+  evolution: 'EVOLUTION',
+  'alter-ego': 'ALTER EGO',
+  rpg: 'RPG SHEET',
+  'best-prompt': 'GOLDEN PROMPT',
+  'worst-prompt': 'LIVE DISASTER',
+  'weirdest-prompt': 'X-FILE',
+  'favorite-word': 'KEYWORD',
+  'favorite-model': 'STAR MODEL',
+  'longest-conversation': 'ENDLESS THREAD',
+  'ai-argument': 'AI DEBATE',
+  'survival-phrase': 'CATCHPHRASE',
+  'recurring-problem': 'DÉJÀ VU',
+  'genius-moment': 'SPARK',
+  'peak-hour': 'PEAK HOUR',
+  weekday: 'POWER DAY',
+  'peak-month': 'RECORD MONTH',
+  'ghost-month': 'GHOST MONTH',
+  marathon: 'MARATHON',
+  midnight: 'NIGHT SHIFT',
+  streak: 'ACTIVE STREAK',
+  'peak-day': 'DAILY PEAK',
+  weekend: 'WEEKEND',
+  'activity-universe': 'ANNUAL MAP',
+  'star-repository': 'STAR REPO',
+  'star-journey': 'STAR ROUTE',
+  language: 'TOP STACK',
+  'peak-commit-month': 'COMMIT MONTH',
+  'quiet-commit-month': 'GIT PAUSE',
+  'funny-commit': 'MEME COMMIT',
+  collaborator: 'GIT DUO',
+  'open-source': 'OPEN SOURCE',
+  'ghost-repository': 'FORGOTTEN REPO',
+  'pull-request': 'PR OF THE YEAR',
+  'toxic-bug': 'TOXIC BUG',
+  debugging: 'POSTMORTEM',
+  'canon-event': 'CANON EVENT',
+  villain: 'FINAL BOSS',
+  redemption: 'REDEMPTION',
+  'rabbit-hole': 'RABBIT HOLE',
+  overengineering: 'OVERENGINEERING',
+  'parallel-universe': 'MULTIVERSE',
+  movie: 'NOW PLAYING',
+  prediction: 'ORACLE',
+};
+
 export const storyArt = (story: WrappedStory) =>
   story.art ?? (story.id === 'hora' ? 'moon' : story.id === 'caos' || story.editorial ? 'wave' : story.value && story.id !== 'final' ? 'bars' : 'orb');
 
@@ -164,8 +219,11 @@ export const storyTheme = (story: WrappedStory): NonNullable<WrappedStory['theme
           : 'lime');
 
 const STORY_DURATION = 7000;
-const format = (value: number) => value.toLocaleString('es-ES');
-const WEEKDAY_SHORT = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
+const formatNum = (value: number, locale: Locale = 'es') => fmtNumber(value, locale);
+const WEEKDAY_SHORT_BY_LOCALE: Record<Locale, readonly string[]> = {
+  es: ['D', 'L', 'M', 'X', 'J', 'V', 'S'],
+  en: ['S', 'M', 'T', 'W', 'T', 'F', 'S'],
+};
 
 type RoastContext = {
   prompts: number;
@@ -186,7 +244,7 @@ type RoastContext = {
   year: number;
 };
 
-function buildRoastContext(payload: WrappedPayload): RoastContext {
+function buildRoastContext(payload: WrappedPayload, locale: Locale): RoastContext {
   const { totals, dateRange, platforms, hourlyPrompts, dowPrompts, t3Models, topConversationsBySteps } = payload.pro;
   const peakHour = computePeakHour(hourlyPrompts);
   const nightPct = computeNightPct(hourlyPrompts);
@@ -203,25 +261,107 @@ function buildRoastContext(payload: WrappedPayload): RoastContext {
     nightPct,
     weekendPrompts,
     weekendPct,
-    topPlatform: favPlatform?.[0] ?? 'tu copiloto',
+    topPlatform: favPlatform?.[0] ?? (locale === 'en' ? 'your copilot' : 'tu copiloto'),
     topPlatformPrompts: favPlatform?.[1].prompts ?? 0,
-    topModel: favModel?.[0] ?? 'el modelo de turno',
+    topModel: favModel?.[0] ?? (locale === 'en' ? "today's model" : 'el modelo de turno'),
     errors: totals.errorSteps + totals.statusErrorSteps,
     toolCalls: totals.toolCalls,
     longestSteps,
     ghContrib: payload.github?.totalContributions ?? 0,
-    phrase: payload.chaos?.catchphrases[0]?.label ?? 'arregla esto',
+    phrase: payload.chaos?.catchphrases[0]?.label ?? (locale === 'en' ? 'fix this' : 'arregla esto'),
     year: payload.coverage?.year || Number(dateRange.lastDate?.slice(0, 4)) || new Date().getFullYear(),
   };
 }
 
-function buildMetricRoast(story: WrappedStory, ctx: RoastContext): Partial<StoryRoast> | undefined {
+function buildMetricRoast(story: WrappedStory, ctx: RoastContext, locale: Locale): Partial<StoryRoast> | undefined {
   const hourStr = `${String(ctx.peakHour).padStart(2, '0')}:00`;
+  const f = (n: number) => formatNum(n, locale);
+  if (locale === 'en') {
+    const byIdEn: Record<string, StoryRoast> = {
+      prompts: {
+        friendly: `${f(ctx.prompts)} prompts across ${f(ctx.activeDays)} days: you and your keyboard are officially committed.`,
+        spicy: `${f(ctx.prompts)} times you opened the chat before opening the docs.`,
+        savage: `${f(ctx.prompts)} prompts later and you still claim you "only asked AI for a tiny nudge."`,
+      },
+      hora: {
+        friendly: `At ${hourStr}, your brain and ${ctx.topPlatform} signed a productivity treaty.`,
+        spicy: `${hourStr} and ${ctx.nightPct}% night activity: business hours are purely decorative.`,
+        savage: `${ctx.nightPct}% of your prompts fired after hours; your pillow has officially resigned.`,
+      },
+      racha: {
+        friendly: `${f(ctx.streak)} days straight without skipping a prompt. Daily-commit discipline.`,
+        spicy: `${f(ctx.streak)} days in a row talking to a machine before humans.`,
+        savage: `A ${f(ctx.streak)}-day streak and zero days spent touching grass. Impressive and slightly concerning.`,
+      },
+      mes: {
+        friendly: `In your peak month there was no chill — just espresso and endless context windows.`,
+        spicy: `That single month held more prompts than all your January resolutions combined.`,
+        savage: `You burned through tokens that month like the Pro tier was unlimited and the deadline was yesterday.`,
+      },
+      asistente: {
+        friendly: `${ctx.topPlatform} earned overtime pay with ${f(ctx.topPlatformPrompts)} prompts from you.`,
+        spicy: `You texted ${ctx.topPlatform} more than your friend group all ${ctx.year}.`,
+        savage: `${ctx.topPlatform} knows more about your emotional bugs than your therapist.`,
+      },
+      caos: {
+        friendly: `${f(ctx.errors)} logged errors: every stack trace builds character.`,
+        spicy: `“${ctx.phrase}” showed up so often it deserves its own keyboard shortcut.`,
+        savage: `${f(ctx.errors)} tumbles in the logs and you still swear “it compiled on localhost.”`,
+      },
+      github: {
+        friendly: `${f(ctx.ghContrib)} green squares on GitHub: at least the contribution graph flexes discipline.`,
+        spicy: `${f(ctx.ghContrib)} contributions — half of them probably “fix typo” at midnight.`,
+        savage: `${f(ctx.ghContrib)} GitHub events; too bad Git doesn’t graph panic “git reset --hard” commands.`,
+      },
+      semana: {
+        friendly: `That weekday was your official “today the deploy ships” day.`,
+        spicy: `That day carried every task you kicked down the road all week.`,
+        savage: `One single day carrying a whole week’s velocity, just like college group projects.`,
+      },
+      sesiones: {
+        friendly: `Every fresh thread was a hopeful “let’s start clean this time.”`,
+        spicy: `You opened so many threads because even you refused to read the previous context.`,
+        savage: `Opening a brand-new chat to flee the wreckage of the last chat counts as system design.`,
+      },
+      herramientas: {
+        friendly: `${f(ctx.toolCalls)} tool calls: your AI didn’t just chat, it shipped commands.`,
+        spicy: `${f(ctx.toolCalls)} tool calls while you stared heroically at the terminal scroll.`,
+        savage: `${f(ctx.toolCalls)} tool calls executed while you called it “human-in-the-loop supervision.”`,
+      },
+      'longest-conversation': {
+        friendly: `${f(ctx.longestSteps)} steps in one session: the textbook definition of “it’s just a quick tweak.”`,
+        spicy: `${f(ctx.longestSteps)} steps rather than admitting at step 4 you should have started over.`,
+        savage: `${f(ctx.longestSteps)} steps in a single thread: that’s no longer debugging, that’s Stockholm syndrome.`,
+      },
+      weekend: {
+        friendly: `${f(ctx.weekendPrompts)} weekend prompts (${ctx.weekendPct}%): code doesn’t check the calendar.`,
+        spicy: `${ctx.weekendPct}% of your prompts landed on the weekend. Rest is an urban legend.`,
+        savage: `Shipping prompts Saturday and Sunday (${ctx.weekendPct}%): your friends went outside, you pushed to prod.`,
+      },
+      personality: {
+        friendly: `An archetype tailored from your schedule and your coding quirks.`,
+        spicy: `Your logs snitched on you faster than a git blame in production.`,
+        savage: `A polite label for “runs on caffeine, prompts, and blind faith in CI.”`,
+      },
+      worst: {
+        friendly: `Even vague prompts teach a lesson: pass real context next time.`,
+        spicy: `You asked for magic with zero clues and acted shocked at the diff.`,
+        savage: `That prompt had less context than a Jira ticket reading “it’s broken.”`,
+      },
+      final: {
+        friendly: `You survived ${ctx.year} powered by coffee, prompts, and 2 AM commits.`,
+        spicy: `${f(ctx.prompts)} prompts later, you survived your own deployments.`,
+        savage: `Wrapping up ${ctx.year}: millions of tokens spent, zero regrets, and the TODO file still untouched.`,
+      },
+    };
+    return byIdEn[story.id];
+  }
+
   const byId: Record<string, StoryRoast> = {
     prompts: {
-      friendly: `${format(ctx.prompts)} prompts en ${format(ctx.activeDays)} días: tú y tu teclado ya tienen relación formal.`,
-      spicy: `${format(ctx.prompts)} veces abriste el chat antes que leer la documentación.`,
-      savage: `${format(ctx.prompts)} prompts después, todavía juras que «solo le pedí un empujoncito al código».`,
+      friendly: `${f(ctx.prompts)} prompts en ${f(ctx.activeDays)} días: tú y tu teclado ya tienen relación formal.`,
+      spicy: `${f(ctx.prompts)} veces abriste el chat antes que leer la documentación.`,
+      savage: `${f(ctx.prompts)} prompts después, todavía juras que «solo le pedí un empujoncito al código».`,
     },
     hora: {
       friendly: `A las ${hourStr} tu cerebro y ${ctx.topPlatform} firmaban pacto de productividad.`,
@@ -229,9 +369,9 @@ function buildMetricRoast(story: WrappedStory, ctx: RoastContext): Partial<Story
       savage: `El ${ctx.nightPct}% de tus prompts salieron fuera de horario; tu almohada ya presentó renuncia.`,
     },
     racha: {
-      friendly: `${format(ctx.streak)} días seguidos sin soltar el prompt. Constancia nivel commit diario.`,
-      spicy: `${format(ctx.streak)} días al hilo hablando con una máquina antes que con humanos.`,
-      savage: `${format(ctx.streak)} días de racha y ni uno para tocar pasto. Impresionante y preocupante.`,
+      friendly: `${f(ctx.streak)} días seguidos sin soltar el prompt. Constancia nivel commit diario.`,
+      spicy: `${f(ctx.streak)} días al hilo hablando con una máquina antes que con humanos.`,
+      savage: `${f(ctx.streak)} días de racha y ni uno para tocar pasto. Impresionante y preocupante.`,
     },
     mes: {
       friendly: `En tu mes pico no hubo descanso, solo café y contexto infinito.`,
@@ -239,19 +379,19 @@ function buildMetricRoast(story: WrappedStory, ctx: RoastContext): Partial<Story
       savage: `Ese mes quemaste tokens como si el plan Pro fuera infinito y la fecha límite ayer.`,
     },
     asistente: {
-      friendly: `${ctx.topPlatform} se ganó el sueldo doble con ${format(ctx.topPlatformPrompts)} prompts tuyos.`,
+      friendly: `${ctx.topPlatform} se ganó el sueldo doble con ${f(ctx.topPlatformPrompts)} prompts tuyos.`,
       spicy: `Le escribiste más a ${ctx.topPlatform} que a tu grupo de amigos en todo ${ctx.year}.`,
       savage: `${ctx.topPlatform} ya sabe más de tus bugs emocionales que tu terapeuta.`,
     },
     caos: {
-      friendly: `${format(ctx.errors)} errores registrados: cada stack trace es carácter en formación.`,
+      friendly: `${f(ctx.errors)} errores registrados: cada stack trace es carácter en formación.`,
       spicy: `«${ctx.phrase}» sonó tantas veces que debería venir con atajo de teclado.`,
-      savage: `${format(ctx.errors)} tropiezos en logs y todavía juras que «en local sí compilaba».`,
+      savage: `${f(ctx.errors)} tropiezos en logs y todavía juras que «en local sí compilaba».`,
     },
     github: {
-      friendly: `${format(ctx.ghContrib)} cuadritos verdes en GitHub: al menos el grafo sí presume disciplina.`,
-      spicy: `${format(ctx.ghContrib)} contribuciones, la mitad probablemente diciendo «fix typo» a medianoche.`,
-      savage: `${format(ctx.ghContrib)} aportes en GitHub; lástima que Git no cuente los «git reset --hard» de pánico.`,
+      friendly: `${f(ctx.ghContrib)} cuadritos verdes en GitHub: al menos el grafo sí presume disciplina.`,
+      spicy: `${f(ctx.ghContrib)} contribuciones, la mitad probablemente diciendo «fix typo» a medianoche.`,
+      savage: `${f(ctx.ghContrib)} aportes en GitHub; lástima que Git no cuente los «git reset --hard» de pánico.`,
     },
     semana: {
       friendly: `Ese día era tu día oficial de «hoy sí sale el deploy».`,
@@ -264,17 +404,17 @@ function buildMetricRoast(story: WrappedStory, ctx: RoastContext): Partial<Story
       savage: `Abrir otro chat para huir del desastre del chat previo también cuenta como arquitectura.`,
     },
     herramientas: {
-      friendly: `${format(ctx.toolCalls)} tool calls: la IA no solo opinó, también ejecutó.`,
-      spicy: `${format(ctx.toolCalls)} llamadas a herramientas y tú solo mirabas la terminal pasar.`,
-      savage: `${format(ctx.toolCalls)} tool calls ejecutadas mientras tú te hacías el que «estaba supervisando».`,
+      friendly: `${f(ctx.toolCalls)} tool calls: la IA no solo opinó, también ejecutó.`,
+      spicy: `${f(ctx.toolCalls)} llamadas a herramientas y tú solo mirabas la terminal pasar.`,
+      savage: `${f(ctx.toolCalls)} tool calls ejecutadas mientras tú te hacías el que «estaba supervisando».`,
     },
     'longest-conversation': {
-      friendly: `${format(ctx.longestSteps)} pasos en una sesión: la definición gráfica de «era un cambio chiquito».`,
-      spicy: `${format(ctx.longestSteps)} pasos para no admitir en el paso 4 que tocaba empezar de cero.`,
-      savage: `${format(ctx.longestSteps)} pasos en un solo hilo: eso ya no es debugging, es síndrome de Estocolmo.`,
+      friendly: `${f(ctx.longestSteps)} pasos en una sesión: la definición gráfica de «era un cambio chiquito».`,
+      spicy: `${f(ctx.longestSteps)} pasos para no admitir en el paso 4 que tocaba empezar de cero.`,
+      savage: `${f(ctx.longestSteps)} pasos en un solo hilo: eso ya no es debugging, es síndrome de Estocolmo.`,
     },
     weekend: {
-      friendly: `${format(ctx.weekendPrompts)} prompts en fin de semana (${ctx.weekendPct}%): el código no sabe de sábados.`,
+      friendly: `${f(ctx.weekendPrompts)} prompts en fin de semana (${ctx.weekendPct}%): el código no sabe de sábados.`,
       spicy: `El ${ctx.weekendPct}% de tus prompts cayó en finde. El descanso es un mito urbano.`,
       savage: `Sábado y domingo metiendo prompts (${ctx.weekendPct}%): tus amigos salieron, tú hiciste deploy.`,
     },
@@ -290,7 +430,7 @@ function buildMetricRoast(story: WrappedStory, ctx: RoastContext): Partial<Story
     },
     final: {
       friendly: `Sobreviviste a ${ctx.year} a punta de café, prompts y commits de madrugada.`,
-      spicy: `${format(ctx.prompts)} prompts después, sobreviviste a tus propios deploys.`,
+      spicy: `${f(ctx.prompts)} prompts después, sobreviviste a tus propios deploys.`,
       savage: `Cerramos ${ctx.year}: muchos tokens quemados, cero arrepentimientos y el TODO intacto.`,
     },
   };
@@ -298,7 +438,7 @@ function buildMetricRoast(story: WrappedStory, ctx: RoastContext): Partial<Story
   return byId[story.id];
 }
 
-const CATALOG_ROASTS: Partial<Record<RewindCatalogId, (ctx: RoastContext) => StoryRoast>> = {
+const CATALOG_ROASTS_ES: Partial<Record<RewindCatalogId, (ctx: RoastContext) => StoryRoast>> = {
   'peak-day': () => ({
     friendly: 'Tu teclado pidió vacaciones el día siguiente y con justa razón.',
     spicy: 'Más prompts en 24 horas que mensajes de texto en toda la semana.',
@@ -371,13 +511,87 @@ const CATALOG_ROASTS: Partial<Record<RewindCatalogId, (ctx: RoastContext) => Sto
   }),
 };
 
-function buildCatalogRoast(story: WrappedStory, ctx: RoastContext): Partial<StoryRoast> | undefined {
-  return story.catalogId ? CATALOG_ROASTS[story.catalogId]?.(ctx) : undefined;
+const CATALOG_ROASTS_EN: Partial<Record<RewindCatalogId, (ctx: RoastContext) => StoryRoast>> = {
+  'peak-day': () => ({
+    friendly: 'Your keyboard requested PTO the next day, rightfully earned.',
+    spicy: 'More prompts in 24 hours than texts sent all week.',
+    savage: 'You negotiated survival one Enter key and espresso at a time.',
+  }),
+  'toxic-bug': () => ({
+    friendly: 'That bug wasn’t hard, it just formed an emotional attachment to your repo.',
+    spicy: '15 tries on the same error: textbook definition of expecting a different outcome.',
+    savage: 'That bug was living rent-free in your repo while you pushed “fix for real” commits.',
+  }),
+  redemption: () => ({
+    friendly: 'From failing CI to green tests: top-tier character arc.',
+    spicy: 'Took sweat and three broken builds, yet you finally read the full stack trace.',
+    savage: 'Redemption granted, though Git remembers every tear before the hotfix.',
+  }),
+  'ai-argument': () => ({
+    friendly: 'Debating an AI counts as intense peer code review.',
+    spicy: 'You argued with the model until one of you ran out of context.',
+    savage: 'Beefing via text with a spicy autocomplete while the bug stayed unbothered.',
+  }),
+  'rabbit-hole': () => ({
+    friendly: 'Walked in for a one-line tweak, walked out with an unexpected masterclass.',
+    spicy: 'Meant to take 5 minutes; ended up debugging low-level adapters after midnight.',
+    savage: 'Three hours deep in a rabbit hole for something written on line 3 of the README.',
+  }),
+  overengineering: () => ({
+    friendly: 'If something is worth doing, it’s worth orchestrating with extra layers.',
+    spicy: 'Swatted a housefly with an entire fleet of subagents.',
+    savage: 'Three abstraction layers and workers for a task that fit in 12 lines.',
+  }),
+  midnight: ctx => ({
+    friendly: 'Quiet midnight air and monitor glow: your natural habitat.',
+    spicy: `${ctx.nightPct}% night shift: while everyone sleeps, you wrestle Docker.`,
+    savage: 'Your circadian rhythm surrendered; you only respond to red stderr now.',
+  }),
+  marathon: () => ({
+    friendly: 'Pure endurance — not even a timeout could stop that session.',
+    spicy: 'A thread so long the calendar date flipped mid-run.',
+    savage: 'Left the AI running so long it almost finished your degree too.',
+  }),
+  rpg: () => ({
+    friendly: 'Leveled up through side quests and midnight deploys.',
+    spicy: 'Max stats in prompt charisma, min stats in reading official docs.',
+    savage: 'Glass-cannon build: 99 in deploy speed, 2 in writing tests before push.',
+  }),
+  'tech-zodiac': () => ({
+    friendly: 'Dark-terminal rising, moon in “builds on my machine.”',
+    spicy: 'Claims not to believe in astrology, yet restarts dev server hoping it fixes the bug.',
+    savage: 'Your sign explains why you blame browser cache for your own typo.',
+  }),
+  'canon-event': () => ({
+    friendly: 'A defining moment that shaped your engineering lore.',
+    spicy: 'Everyone needs one scare like that to finally enable backups.',
+    savage: 'Certified canon event: you now double-check twice before hitting Enter.',
+  }),
+  villain: () => ({
+    friendly: 'Every developer needs a worthy technical nemesis.',
+    spicy: 'Your true villain was unpinned dependency versions.',
+    savage: 'That antagonist stole more sleep than Q4 deadlines.',
+  }),
+  movie: () => ({
+    friendly: 'Drama, suspense, and a post-credits scene starring git status.',
+    spicy: 'Low-budget indie film: 90% black terminal screen and internal screaming.',
+    savage: 'Academy Award nominee for Best Accidental Production Comedy.',
+  }),
+  prediction: ctx => ({
+    friendly: `${ctx.year + 1} promises less friction and cleaner first-try prompts.`,
+    spicy: `In ${ctx.year + 1} you’ll still say “10-minute task” and spend 3 hours on it.`,
+    savage: `${ctx.year + 1} forecast: smarter agents, exact same midnight commit typos.`,
+  }),
+};
+
+function buildCatalogRoast(story: WrappedStory, ctx: RoastContext, locale: Locale): Partial<StoryRoast> | undefined {
+  if (!story.catalogId) return undefined;
+  return locale === 'en' ? CATALOG_ROASTS_EN[story.catalogId]?.(ctx) : CATALOG_ROASTS_ES[story.catalogId]?.(ctx);
 }
 
-function ensureStoryRoast(story: WrappedStory, payload: WrappedPayload, used: Set<string>): WrappedStory {
-  const ctx = buildRoastContext(payload);
-  const generated = story.catalogId ? buildCatalogRoast(story, ctx) : buildMetricRoast(story, ctx);
+function ensureStoryRoast(story: WrappedStory, payload: WrappedPayload, used: Set<string>, locale: Locale): WrappedStory {
+  const ctx = buildRoastContext(payload, locale);
+  const generated = story.catalogId ? buildCatalogRoast(story, ctx, locale) : buildMetricRoast(story, ctx, locale);
   const candidate = story.roast?.spicy || story.roast?.savage || story.roast?.friendly || generated?.spicy || generated?.savage || generated?.friendly;
   if (!candidate || used.has(candidate)) {
     return { ...story, roast: undefined };
@@ -389,20 +603,207 @@ function ensureStoryRoast(story: WrappedStory, payload: WrappedPayload, used: Se
   };
 }
 
-export function buildStories(payload: WrappedPayload, chapters: Chapter[], local = false): StoryCollection {
+export function buildStories(
+  payload: WrappedPayload,
+  chapters: Chapter[],
+  local = false,
+  locale: Locale = 'es',
+): StoryCollection {
   const { totals, dateRange, platforms, hourlyPrompts } = payload.pro;
   const year = payload.coverage?.year || Number(dateRange.lastDate.slice(0, 4)) || new Date().getFullYear();
   const stories: WrappedStory[] = [];
+  const f = (n: number) => formatNum(n, locale);
+
+  const copy = pick(locale, {
+    es: {
+      promptsBadge: 'EL AÑO EN PROMPTS',
+      promptsLabel: 'El año en prompts',
+      promptsTitle: 'Todo empezó con una pregunta.',
+      promptsUnit: 'prompts humanos',
+      promptsDetail: `En ${f(dateRange.totalActiveDays)} días con actividad. Alguno habrá empezado con «una cosita rápida».`,
+      horaBadge: 'RADAR 24H',
+      horaLabel: 'Tu hora pico',
+      horaAfterTitle: 'El famoso «uno más y me duermo».',
+      horaOfficeTitle: 'Tu horario de oficina tenía copiloto.',
+      horaUnit: 'hora pico',
+      horaDetail: (count: number) => `${f(count)} prompts registrados en esa franja · ${payload.timezone}.`,
+      rachaBadge: 'CONSTANCIA',
+      rachaLabel: 'La racha',
+      rachaTitle: 'Volviste. Y volviste.',
+      rachaUnit: dateRange.maxStreak === 1 ? 'día de racha' : 'días de racha',
+      rachaDetail: 'Tu tramo más largo con al menos un prompt cada día. A ver quién de tu grupo lo supera.',
+      mesBadge: 'CAPÍTULO ESTRELLA',
+      mesLabel: 'El capítulo principal',
+      mesTitle: (m: string) => `La temporada de ${m}.`,
+      mesUnit: 'prompts en tu mes más activo',
+      mesDetail: (d: number) => `${f(d)} días activos. Si tu año fuera una serie, este sería el capítulo doble.`,
+      asistenteBadge: 'TU STACK DE IA',
+      asistenteLabel: 'El reparto',
+      asistenteTitle: 'Siempre llamabas a alguien.',
+      asistenteUnit: (tool: string) => `prompts en ${tool}`,
+      asistenteDetail: 'Fue la herramienta que recibió más prompts en tus datos.',
+      caosBadge: 'MODO CAOS',
+      caosLabel: 'La escena poscréditos',
+      caosTitlePhrase: (p: string) => `«${p}», el estribillo del año.`,
+      caosTitleErr: 'También hubo tomas falsas.',
+      caosUnitPhrase: 'apariciones registradas',
+      caosUnitErr: 'errores en el historial',
+      caosDetailPhrase: 'El guion cambiaba. La frase, no tanto.',
+      caosDetailErr: 'Un registro de error no dice quién tuvo la culpa. El compilador se reserva su versión.',
+      ghBadge: 'GITHUB · SEPARADO',
+      ghLabel: 'El grafo',
+      ghTitle: 'El cuadradito verde también tuvo su año.',
+      ghUnit: 'contribuciones de GitHub',
+      ghDetail: (d: number) => `${f(d)} días activos en GitHub · no atribuidas a IA.`,
+      semanaBadge: 'RITMO SEMANAL',
+      semanaLabel: 'Tu día favorito',
+      semanaTitle: (day: string) => `El ${day} tenía turno doble.`,
+      semanaUnit: (day: string) => `prompts en ${day}`,
+      semanaDetail: 'Es el día de la semana con más prompts registrados, sumando todo el año.',
+      extraLabel: 'Otra cara del año',
+      extra: [
+        ['sesiones', totals.rootConversations, 'conversaciones principales', 'Abrir otro hilo también cuenta.', 'Sesiones principales registradas en las fuentes importadas.'],
+        ['herramientas', totals.toolCalls, 'llamadas a herramientas', 'La IA salió del chat.', 'Incluye las llamadas registradas por los asistentes.'],
+        ['palabras', totals.userWords, 'palabras en tus prompts', 'Una novela, pero con contexto.', 'Palabras contadas en tus mensajes registrados.'],
+        ['runs', totals.t3Runs, 'ejecuciones de T3', 'El orquestador pidió refuerzos.', 'Ejecuciones registradas por T3 Code.'],
+        ['entornos', payload.environments?.length ?? 0, 'entornos combinados', 'El universo se expandió.', 'Entornos declarados en esta colección.'],
+      ] as Array<[string, number, string, string, string]>,
+      modelBadge: 'MODELO #1',
+      modelLabel: 'Tu modelo más usado',
+      modelUnit: 'ejecuciones registradas',
+      modelDetail: 'Es el modelo con más ejecuciones en los registros de T3 disponibles.',
+      longestBadge: 'MARATÓN',
+      longestLabel: 'El hilo interminable',
+      longestTitle: 'Esto iba a ser rápido.',
+      longestUnit: 'pasos en la sesión más extensa',
+      longestDetail: 'Máximo entre las sesiones que incluye tu exportación.',
+      weekendBadge: 'FINDE',
+      weekendLabel: 'Fin de semana',
+      weekendTitle: 'El sábado también tenía pendientes.',
+      weekendUnit: 'prompts en sábado y domingo',
+      weekendDetail: 'Actividad de fin de semana en tu zona horaria.',
+      peakDayBadge: 'RÉCORD DIARIO',
+      peakDayLabel: 'Tu día más activo',
+      peakDayTitle: 'Ese día pediste refuerzos.',
+      peakDayUnit: 'prompts en un solo día',
+      archetypeBadge: 'ARQUETIPO',
+      archetypeLabel: 'Tu arquetipo',
+      archetypeDetail: 'Un arquetipo lúdico basado en las métricas de tu historial.',
+      finalBadge: 'PÓSTER FINAL',
+      finalLabel: 'Tu póster final',
+      finalGhTitle: 'También dejaste huella.',
+      finalGhUnit: 'contribuciones GitHub',
+      finalPromptDetail: `${f(dateRange.totalActiveDays)} días activos · ${f(dateRange.maxStreak)} días de racha.`,
+      finalGhDetail: 'Contribuciones de la cuenta · no atribuidas a IA.',
+      moments: { worst: 'Un prompt que salió mal', best: 'Un prompt que valió la pena', funniest: 'El momento más gracioso' },
+      momentBadges: { worst: 'TOMA FALSA', best: 'OBRA MAESTRA', funniest: 'COMEDIA' },
+      confInterp: 'Interpretación de tu asistente',
+      confPartial: 'Evidencia parcial',
+      confEst: 'Estimación del asistente',
+      defaultEditorialLabel: 'Historia del año',
+      closingBadge: 'CIERRE DE TEMPORADA',
+      closingLabel: 'El cierre de tu asistente',
+    },
+    en: {
+      promptsBadge: 'THE YEAR IN PROMPTS',
+      promptsLabel: 'Your year in prompts',
+      promptsTitle: 'It all started with one prompt.',
+      promptsUnit: 'human prompts',
+      promptsDetail: `Across ${f(dateRange.totalActiveDays)} active days. Half of them probably started with "just a quick tweak."`,
+      horaBadge: '24H RADAR',
+      horaLabel: 'Your peak hour',
+      horaAfterTitle: 'The classic "one more and I sleep."',
+      horaOfficeTitle: 'Your workday ran with a copilot.',
+      horaUnit: 'peak hour',
+      horaDetail: (count: number) => `${f(count)} prompts logged during that hour · ${payload.timezone}.`,
+      rachaBadge: 'CONSISTENCY',
+      rachaLabel: 'The streak',
+      rachaTitle: 'You came back. Again.',
+      rachaUnit: dateRange.maxStreak === 1 ? 'day streak' : 'day streak',
+      rachaDetail: 'Your longest unbroken run with at least one prompt per day. Challenge your group chat.',
+      mesBadge: 'FEATURED CHAPTER',
+      mesLabel: 'Peak chapter',
+      mesTitle: (m: string) => `The ${m} arc.`,
+      mesUnit: 'prompts in your peak month',
+      mesDetail: (d: number) => `${f(d)} active days. If your year were a show, this would be the two-part finale.`,
+      asistenteBadge: 'YOUR AI STACK',
+      asistenteLabel: 'Lead cast',
+      asistenteTitle: 'Always someone on speed dial.',
+      asistenteUnit: (tool: string) => `prompts in ${tool}`,
+      asistenteDetail: 'This was the assistant that received the most prompts in your logs.',
+      caosBadge: 'CHAOS MODE',
+      caosLabel: 'Post-credits scene',
+      caosTitlePhrase: (p: string) => `“${p}”, catchphrase of the year.`,
+      caosTitleErr: 'Bloopers happened too.',
+      caosUnitPhrase: 'recorded hits',
+      caosUnitErr: 'logged errors',
+      caosDetailPhrase: 'The script changed. That phrase did not.',
+      caosDetailErr: 'An error step doesn’t prove blame. The compiler pleads the fifth.',
+      ghBadge: 'GITHUB · SEPARATE',
+      ghLabel: 'The graph',
+      ghTitle: 'Green squares had their year too.',
+      ghUnit: 'GitHub contributions',
+      ghDetail: (d: number) => `${f(d)} active days on GitHub · not attributed to AI.`,
+      semanaBadge: 'WEEKLY RHYTHM',
+      semanaLabel: 'Favorite day',
+      semanaTitle: (day: string) => `${day} ran overtime.`,
+      semanaUnit: (day: string) => `prompts on ${day}s`,
+      semanaDetail: 'The weekday with your highest total prompt volume all year.',
+      extraLabel: 'Another angle',
+      extra: [
+        ['sesiones', totals.rootConversations, 'root conversations', 'New chat windows count too.', 'Primary sessions tracked across imported sources.'],
+        ['herramientas', totals.toolCalls, 'tool calls', 'Your AI left the chat box.', 'Tool invocations recorded by your assistants.'],
+        ['palabras', totals.userWords, 'prompt words written', 'A short novel, mostly stack traces.', 'Words counted inside your recorded prompts.'],
+        ['runs', totals.t3Runs, 'T3 runs', 'The orchestrator called backup.', 'Agent runs recorded by T3 Code.'],
+        ['entornos', payload.environments?.length ?? 0, 'combined machines', 'The universe expanded.', 'Distinct environments merged into this bundle.'],
+      ] as Array<[string, number, string, string, string]>,
+      modelBadge: 'MODEL #1',
+      modelLabel: 'Top model',
+      modelUnit: 'recorded runs',
+      modelDetail: 'Most-executed model across available T3 logs.',
+      longestBadge: 'MARATHON',
+      longestLabel: 'Endless thread',
+      longestTitle: 'This was meant to be quick.',
+      longestUnit: 'steps in longest session',
+      longestDetail: 'Highest step count across exported sessions.',
+      weekendBadge: 'WEEKEND',
+      weekendLabel: 'Weekend shift',
+      weekendTitle: 'Saturday had open tasks too.',
+      weekendUnit: 'Saturday & Sunday prompts',
+      weekendDetail: 'Weekend activity in your local timezone.',
+      peakDayBadge: 'DAILY RECORD',
+      peakDayLabel: 'Peak day',
+      peakDayTitle: 'That day called for backup.',
+      peakDayUnit: 'prompts in a single day',
+      archetypeBadge: 'ARCHETYPE',
+      archetypeLabel: 'Your archetype',
+      archetypeDetail: 'A playful persona inferred from your activity metrics.',
+      finalBadge: 'FINAL POSTER',
+      finalLabel: 'Your final poster',
+      finalGhTitle: 'You also left tracks.',
+      finalGhUnit: 'GitHub contributions',
+      finalPromptDetail: `${f(dateRange.totalActiveDays)} active days · ${f(dateRange.maxStreak)}-day streak.`,
+      finalGhDetail: 'Account contributions · not attributed to AI.',
+      moments: { worst: 'A prompt that went sideways', best: 'A prompt that paid off', funniest: 'Funniest moment' },
+      momentBadges: { worst: 'BLOOPERS', best: 'MASTERPIECE', funniest: 'COMEDY' },
+      confInterp: "Assistant's interpretation",
+      confPartial: 'Partial evidence',
+      confEst: "Assistant's estimate",
+      defaultEditorialLabel: 'Story of the year',
+      closingBadge: 'SEASON FINALE',
+      closingLabel: "Your assistant's sign-off",
+    },
+  });
 
   if (totals.humanPrompts > 0) {
     stories.push({
       id: 'prompts',
-      badge: 'EL AÑO EN PROMPTS',
-      label: 'El año en prompts',
-      title: 'Todo empezó con una pregunta.',
-      value: format(totals.humanPrompts),
-      unit: 'prompts humanos',
-      detail: `En ${format(dateRange.totalActiveDays)} días con actividad. Alguno habrá empezado con «una cosita rápida».`,
+      badge: copy.promptsBadge,
+      label: copy.promptsLabel,
+      title: copy.promptsTitle,
+      value: f(totals.humanPrompts),
+      unit: copy.promptsUnit,
+      detail: copy.promptsDetail,
       visualKind: 'prompts',
       theme: 'lavender',
     });
@@ -413,12 +814,12 @@ export function buildStories(payload: WrappedPayload, chapters: Chapter[], local
     const afterHours = peak < 6 || peak >= 18;
     stories.push({
       id: 'hora',
-      badge: 'RADAR 24H',
-      label: 'Tu hora pico',
-      title: afterHours ? 'El famoso «uno más y me duermo».' : 'Tu horario de oficina tenía copiloto.',
+      badge: copy.horaBadge,
+      label: copy.horaLabel,
+      title: afterHours ? copy.horaAfterTitle : copy.horaOfficeTitle,
       value: `${String(peak).padStart(2, '0')}:00`,
-      unit: 'hora pico',
-      detail: `${format(hourlyPrompts[peak])} prompts registrados en esa franja · ${payload.timezone}.`,
+      unit: copy.horaUnit,
+      detail: copy.horaDetail(hourlyPrompts[peak]),
       visualKind: 'hora',
       theme: 'blue',
     });
@@ -427,12 +828,12 @@ export function buildStories(payload: WrappedPayload, chapters: Chapter[], local
   if (dateRange.maxStreak > 0) {
     stories.push({
       id: 'racha',
-      badge: 'CONSTANCIA',
-      label: 'La racha',
-      title: 'Volviste. Y volviste.',
-      value: format(dateRange.maxStreak),
-      unit: dateRange.maxStreak === 1 ? 'día de racha' : 'días de racha',
-      detail: 'Tu tramo más largo con al menos un prompt cada día. A ver quién de tu grupo lo supera.',
+      badge: copy.rachaBadge,
+      label: copy.rachaLabel,
+      title: copy.rachaTitle,
+      value: f(dateRange.maxStreak),
+      unit: copy.rachaUnit,
+      detail: copy.rachaDetail,
       layout: 'badge',
       theme: 'lime',
     });
@@ -442,12 +843,12 @@ export function buildStories(payload: WrappedPayload, chapters: Chapter[], local
   if (month?.prompts) {
     stories.push({
       id: 'mes',
-      badge: 'CAPÍTULO ESTRELLA',
-      label: 'El capítulo principal',
-      title: `La temporada de ${monthLabel(month.month)}.`,
-      value: format(month.prompts),
-      unit: 'prompts en tu mes más activo',
-      detail: `${format(month.activeDays)} días activos. Si tu año fuera una serie, este sería el capítulo doble.`,
+      badge: copy.mesBadge,
+      label: copy.mesLabel,
+      title: copy.mesTitle(monthLabel(month.month, locale)),
+      value: f(month.prompts),
+      unit: copy.mesUnit,
+      detail: copy.mesDetail(month.activeDays),
       visualKind: 'mes',
       theme: 'lavender',
     });
@@ -457,12 +858,12 @@ export function buildStories(payload: WrappedPayload, chapters: Chapter[], local
   if (favorite?.[1].prompts) {
     stories.push({
       id: 'asistente',
-      badge: 'TU STACK DE IA',
-      label: 'El reparto',
-      title: 'Siempre llamabas a alguien.',
-      value: format(favorite[1].prompts),
-      unit: `prompts en ${favorite[0]}`,
-      detail: 'Fue la herramienta que recibió más prompts en tus datos.',
+      badge: copy.asistenteBadge,
+      label: copy.asistenteLabel,
+      title: copy.asistenteTitle,
+      value: f(favorite[1].prompts),
+      unit: copy.asistenteUnit(favorite[0]),
+      detail: copy.asistenteDetail,
       visualKind: 'asistente',
       theme: 'orange',
     });
@@ -473,12 +874,12 @@ export function buildStories(payload: WrappedPayload, chapters: Chapter[], local
   if (phrase || errors > 0) {
     stories.push({
       id: 'caos',
-      badge: 'MODO CAOS',
-      label: 'La escena poscréditos',
-      title: phrase ? `«${phrase.label}», el estribillo del año.` : 'También hubo tomas falsas.',
-      value: format(phrase?.count ?? errors),
-      unit: phrase ? 'apariciones registradas' : 'errores en el historial',
-      detail: phrase ? 'El guion cambiaba. La frase, no tanto.' : 'Un registro de error no dice quién tuvo la culpa. El compilador se reserva su versión.',
+      badge: copy.caosBadge,
+      label: copy.caosLabel,
+      title: phrase ? copy.caosTitlePhrase(phrase.label) : copy.caosTitleErr,
+      value: f(phrase?.count ?? errors),
+      unit: phrase ? copy.caosUnitPhrase : copy.caosUnitErr,
+      detail: phrase ? copy.caosDetailPhrase : copy.caosDetailErr,
       visualKind: 'caos',
       layout: 'terminal',
       theme: 'orange',
@@ -488,12 +889,12 @@ export function buildStories(payload: WrappedPayload, chapters: Chapter[], local
   if (payload.github) {
     stories.push({
       id: 'github',
-      badge: 'GITHUB · SEPARADO',
-      label: 'El grafo',
-      title: 'El cuadradito verde también tuvo su año.',
-      value: format(payload.github.totalContributions),
-      unit: 'contribuciones de GitHub',
-      detail: `${format(payload.github.activeDays)} días activos en GitHub · no atribuidas a IA.`,
+      badge: copy.ghBadge,
+      label: copy.ghLabel,
+      title: copy.ghTitle,
+      value: f(payload.github.totalContributions),
+      unit: copy.ghUnit,
+      detail: copy.ghDetail(payload.github.activeDays),
       visualKind: 'github',
       theme: 'ink',
     });
@@ -501,41 +902,37 @@ export function buildStories(payload: WrappedPayload, chapters: Chapter[], local
 
   const weekday = payload.pro.dowPrompts.indexOf(Math.max(...payload.pro.dowPrompts));
   if (payload.pro.dowPrompts[weekday] > 0) {
-    const day = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][weekday];
+    const dayNames = locale === 'en'
+      ? ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+      : ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+    const day = dayNames[weekday] ?? WEEKDAY_LONG[locale][0];
     stories.push({
       id: 'semana',
-      badge: 'RITMO SEMANAL',
-      label: 'Tu día favorito',
-      title: `El ${day} tenía turno doble.`,
-      value: format(payload.pro.dowPrompts[weekday]),
-      unit: `prompts en ${day}`,
-      detail: 'Es el día de la semana con más prompts registrados, sumando todo el año.',
+      badge: copy.semanaBadge,
+      label: copy.semanaLabel,
+      title: copy.semanaTitle(day),
+      value: f(payload.pro.dowPrompts[weekday]),
+      unit: copy.semanaUnit(day),
+      detail: copy.semanaDetail,
       visualKind: 'semana',
       theme: 'blue',
     });
   }
 
-  const extra: Array<[string, number, string, string, string]> = [
-    ['sesiones', totals.rootConversations, 'conversaciones principales', 'Abrir otro hilo también cuenta.', 'Sesiones principales registradas en las fuentes importadas.'],
-    ['herramientas', totals.toolCalls, 'llamadas a herramientas', 'La IA salió del chat.', 'Incluye las llamadas registradas por los asistentes.'],
-    ['palabras', totals.userWords, 'palabras en tus prompts', 'Una novela, pero con contexto.', 'Palabras contadas en tus mensajes registrados.'],
-    ['runs', totals.t3Runs, 'ejecuciones de T3', 'El orquestador pidió refuerzos.', 'Ejecuciones registradas por T3 Code.'],
-    ['entornos', payload.environments?.length ?? 0, 'entornos combinados', 'El universo se expandió.', 'Entornos declarados en esta colección.'],
-  ];
-  for (const [id, value, unit, title, detail] of extra) {
-    if (value > 0) stories.push({ id, label: 'Otra cara del año', title, value: format(value), unit, detail });
+  for (const [id, value, unit, title, detail] of copy.extra) {
+    if (value > 0) stories.push({ id, label: copy.extraLabel, title, value: f(value), unit, detail });
   }
 
   const models = Object.entries(payload.pro.t3Models).sort((a, b) => b[1].runs - a[1].runs || a[0].localeCompare(b[0]));
   if (models[0]?.[1].runs) {
     stories.push({
       id: 'favorite-model',
-      badge: 'MODELO #1',
-      label: 'Tu modelo más usado',
+      badge: copy.modelBadge,
+      label: copy.modelLabel,
       title: models[0][0],
-      value: format(models[0][1].runs),
-      unit: 'ejecuciones registradas',
-      detail: 'Es el modelo con más ejecuciones en los registros de T3 disponibles.',
+      value: f(models[0][1].runs),
+      unit: copy.modelUnit,
+      detail: copy.modelDetail,
       layout: 'badge',
       art: 'bars',
       theme: 'pink',
@@ -546,12 +943,12 @@ export function buildStories(payload: WrappedPayload, chapters: Chapter[], local
   if (longest > 0) {
     stories.push({
       id: 'longest-conversation',
-      badge: 'MARATÓN',
-      label: 'El hilo interminable',
-      title: 'Esto iba a ser rápido.',
-      value: format(longest),
-      unit: 'pasos en la sesión más extensa',
-      detail: 'Máximo entre las sesiones que incluye tu exportación.',
+      badge: copy.longestBadge,
+      label: copy.longestLabel,
+      title: copy.longestTitle,
+      value: f(longest),
+      unit: copy.longestUnit,
+      detail: copy.longestDetail,
       visualKind: 'timeline-arc',
       layout: 'terminal',
       theme: 'ink',
@@ -562,12 +959,12 @@ export function buildStories(payload: WrappedPayload, chapters: Chapter[], local
   if (weekend > 0) {
     stories.push({
       id: 'weekend',
-      badge: 'FINDE',
-      label: 'Fin de semana',
-      title: 'El sábado también tenía pendientes.',
-      value: format(weekend),
-      unit: 'prompts en sábado y domingo',
-      detail: 'Actividad de fin de semana en tu zona horaria.',
+      badge: copy.weekendBadge,
+      label: copy.weekendLabel,
+      title: copy.weekendTitle,
+      value: f(weekend),
+      unit: copy.weekendUnit,
+      detail: copy.weekendDetail,
       visualKind: 'semana',
       theme: 'blue',
     });
@@ -581,11 +978,11 @@ export function buildStories(payload: WrappedPayload, chapters: Chapter[], local
   if (busiestDay && busiestDay[1] > 1) {
     stories.push({
       id: 'peak-day',
-      badge: 'RÉCORD DIARIO',
-      label: 'Tu día más activo',
-      title: 'Ese día pediste refuerzos.',
-      value: format(busiestDay[1]),
-      unit: 'prompts en un solo día',
+      badge: copy.peakDayBadge,
+      label: copy.peakDayLabel,
+      title: copy.peakDayTitle,
+      value: f(busiestDay[1]),
+      unit: copy.peakDayUnit,
       detail: busiestDay[0],
       visualKind: 'timeline-arc',
       theme: 'blue',
@@ -595,12 +992,12 @@ export function buildStories(payload: WrappedPayload, chapters: Chapter[], local
   if (totals.humanPrompts > 0) {
     stories.push({
       id: 'personality',
-      badge: 'ARQUETIPO',
-      label: 'Tu arquetipo',
-      title: computeArchetype(payload),
+      badge: copy.archetypeBadge,
+      label: copy.archetypeLabel,
+      title: translateArchetype(computeArchetype(payload), locale),
       value: '',
       unit: '',
-      detail: 'Un arquetipo lúdico basado en las métricas de tu historial.',
+      detail: copy.archetypeDetail,
       visualKind: 'rpg-sheet',
       layout: 'badge',
       theme: 'lavender',
@@ -611,15 +1008,12 @@ export function buildStories(payload: WrappedPayload, chapters: Chapter[], local
     stories.length > 0 && (totals.humanPrompts > 0 || payload.github)
       ? {
           id: 'final',
-          badge: 'PÓSTER FINAL',
-          label: 'Tu póster final',
-          title: totals.humanPrompts > 0 ? computeArchetype(payload) : 'También dejaste huella.',
-          value: totals.humanPrompts > 0 ? format(totals.humanPrompts) : format(payload.github?.totalContributions ?? 0),
-          unit: totals.humanPrompts > 0 ? 'prompts humanos' : 'contribuciones GitHub',
-          detail:
-            totals.humanPrompts > 0
-              ? `${format(dateRange.totalActiveDays)} días activos · ${format(dateRange.maxStreak)} días de racha.`
-              : 'Contribuciones de la cuenta · no atribuidas a IA.',
+          badge: copy.finalBadge,
+          label: copy.finalLabel,
+          title: totals.humanPrompts > 0 ? translateArchetype(computeArchetype(payload), locale) : copy.finalGhTitle,
+          value: totals.humanPrompts > 0 ? f(totals.humanPrompts) : f(payload.github?.totalContributions ?? 0),
+          unit: totals.humanPrompts > 0 ? copy.promptsUnit : copy.finalGhUnit,
+          detail: totals.humanPrompts > 0 ? copy.finalPromptDetail : copy.finalGhDetail,
           visualKind: 'summary',
           layout: 'poster',
           theme: 'lime',
@@ -627,15 +1021,14 @@ export function buildStories(payload: WrappedPayload, chapters: Chapter[], local
       : undefined;
 
   const editorial = local ? payload.editorial : undefined;
-  const labels = { worst: 'Un prompt que salió mal', best: 'Un prompt que valió la pena', funniest: 'El momento más gracioso' };
   const moments = (['worst', 'best', 'funniest'] as const).flatMap(id => {
     const moment = editorial?.[id];
     return moment
       ? [
           {
             id,
-            badge: id === 'worst' ? 'TOMA FALSA' : id === 'best' ? 'OBRA MAESTRA' : 'COMEDIA',
-            label: labels[id],
+            badge: copy.momentBadges[id],
+            label: copy.moments[id],
             title: moment.title,
             value: '',
             unit: '',
@@ -659,20 +1052,23 @@ export function buildStories(payload: WrappedPayload, chapters: Chapter[], local
     seen.add(story.id);
     const definition = story.catalogId ? rewindCatalog[story.catalogId] : undefined;
     const catalogVisual = story.catalogId ? CATALOG_VISUALS[story.catalogId] : undefined;
+    const badge = locale === 'en' && story.catalogId ? CATALOG_BADGE_EN[story.catalogId] ?? catalogVisual?.badge : catalogVisual?.badge;
     const id = `imported-${story.id}`;
     storyTypes.set(id, definition?.[0] ?? story.type);
     selected.push({
       id,
       catalogId: story.catalogId,
-      badge: catalogVisual?.badge,
+      badge,
       label:
         story.confidence === 'interpretation'
-          ? 'Interpretación de tu asistente'
+          ? copy.confInterp
           : story.evidenceConfidence === 'partial'
-            ? 'Evidencia parcial'
+            ? copy.confPartial
             : story.evidenceConfidence === 'estimated'
-              ? 'Estimación del asistente'
-              : definition?.[1] ?? 'Historia del año',
+              ? copy.confEst
+              : locale === 'en'
+                ? copy.defaultEditorialLabel
+                : definition?.[1] ?? copy.defaultEditorialLabel,
       title: story.title,
       detail: story.body,
       value: '',
@@ -701,8 +1097,8 @@ export function buildStories(payload: WrappedPayload, chapters: Chapter[], local
   const finale: WrappedStory | undefined = closing && summaryStory
     ? {
         ...summaryStory,
-        badge: 'CIERRE DE TEMPORADA',
-        label: 'El cierre de tu asistente',
+        badge: copy.closingBadge,
+        label: copy.closingLabel,
         title: closing.title,
         detail: closing.summary,
         editorial: true,
@@ -711,8 +1107,8 @@ export function buildStories(payload: WrappedPayload, chapters: Chapter[], local
     : closing
       ? {
           id: 'final',
-          badge: 'CIERRE DE TEMPORADA',
-          label: 'El cierre de tu asistente',
+          badge: copy.closingBadge,
+          label: copy.closingLabel,
           title: closing.title,
           value: '',
           unit: '',
@@ -750,8 +1146,8 @@ export function buildStories(payload: WrappedPayload, chapters: Chapter[], local
 
   const usedCurated = new Set<string>();
   const usedAll = new Set<string>();
-  const enrichedCurated = (finale ? [...curatedBase, finale] : curatedBase).map(s => ensureStoryRoast(s, payload, usedCurated));
-  const enrichedAll = (finale ? [...candidates, finale] : candidates).map(s => ensureStoryRoast(s, payload, usedAll));
+  const enrichedCurated = (finale ? [...curatedBase, finale] : curatedBase).map(s => ensureStoryRoast(s, payload, usedCurated, locale));
+  const enrichedAll = (finale ? [...candidates, finale] : candidates).map(s => ensureStoryRoast(s, payload, usedAll, locale));
 
   return {
     curated: enrichedCurated,
@@ -762,8 +1158,8 @@ export function buildStories(payload: WrappedPayload, chapters: Chapter[], local
   };
 }
 
-function rangeOrZero(n: number) {
-  return format(n || 0);
+function rangeOrZero(n: number, locale: Locale) {
+  return formatNum(n || 0, locale);
 }
 
 function CardTelemetry({
@@ -777,10 +1173,66 @@ function CardTelemetry({
   chapters: Chapter[];
   summaryMood: 'pro' | 'chaos';
 }) {
+  const { locale } = useI18n();
+  const format = (n: number) => formatNum(n, locale);
   const { totals, dateRange, hourlyPrompts, dowPrompts, platforms } = payload.pro;
   const peak = computePeakHour(hourlyPrompts);
   const night = computeNightPct(hourlyPrompts);
   const kind = story.visualKind;
+  const copy = pick(locale, {
+    es: {
+      activeDays: 'días activos',
+      bestStreak: 'mejor racha',
+      envS: 'entorno',
+      envP: 'entornos',
+      nightPct: (n: number) => `${n}% nocturno`,
+      days: 'días',
+      rpgStats: { night: 'NOCTURNIDAD', persist: 'PERSISTENCIA', tool: 'TOOL-FU', chaos: 'CAOS' },
+      vsHuman: 'HUMANO',
+      vsBefore: 'ANTES',
+      vsAiSteps: 'IA / PASOS',
+      vsAfter: 'DESPUÉS',
+      fails: 'fallos',
+      steps: 'pasos',
+      tlStart: 'INICIO',
+      tlStreak: 'RACHA',
+      tlActive: 'ACTIVOS',
+      words: 'palabras',
+      edition: 'EDICIÓN',
+      officialSel: 'SELECCIÓN OFICIAL',
+      humanPrompts: 'prompts humanos',
+      peakHour: 'hora pico',
+      errorLogs: 'errores en logs',
+      nightLabel: 'nocturno',
+      mainCopilot: 'Copiloto principal:',
+    },
+    en: {
+      activeDays: 'active days',
+      bestStreak: 'best streak',
+      envS: 'machine',
+      envP: 'machines',
+      nightPct: (n: number) => `${n}% night shift`,
+      days: 'days',
+      rpgStats: { night: 'NIGHT SHIFT', persist: 'ENDURANCE', tool: 'TOOL-FU', chaos: 'CHAOS' },
+      vsHuman: 'HUMAN',
+      vsBefore: 'BEFORE',
+      vsAiSteps: 'AI / STEPS',
+      vsAfter: 'AFTER',
+      fails: 'errors',
+      steps: 'steps',
+      tlStart: 'START',
+      tlStreak: 'STREAK',
+      tlActive: 'ACTIVE',
+      words: 'words',
+      edition: 'EDITION',
+      officialSel: 'OFFICIAL SELECTION',
+      humanPrompts: 'human prompts',
+      peakHour: 'peak hour',
+      errorLogs: 'log errors',
+      nightLabel: 'night shift',
+      mainCopilot: 'Primary copilot:',
+    },
+  });
 
   if (kind === 'prompts') {
     const envs = payload.environments?.length || 1;
@@ -788,10 +1240,10 @@ function CardTelemetry({
       <div className="card-viz card-viz-prompts" aria-hidden="true">
         <div className="card-orb-ring" />
         <div className="card-chip-row">
-          <span><b>{format(dateRange.totalActiveDays)}</b> días activos</span>
-          <span><b>{format(dateRange.maxStreak)}d</b> mejor racha</span>
+          <span><b>{format(dateRange.totalActiveDays)}</b> {copy.activeDays}</span>
+          <span><b>{format(dateRange.maxStreak)}d</b> {copy.bestStreak}</span>
           <span><b>{format(totals.toolCalls)}</b> tools</span>
-          <span><b>{envs}</b> {envs === 1 ? 'entorno' : 'entornos'}</span>
+          <span><b>{envs}</b> {envs === 1 ? copy.envS : copy.envP}</span>
         </div>
       </div>
     );
@@ -813,7 +1265,7 @@ function CardTelemetry({
           <span>06h</span>
           <span>12h</span>
           <span>18h</span>
-          <span>{night}% nocturno</span>
+          <span>{copy.nightPct(night)}</span>
         </div>
       </div>
     );
@@ -831,7 +1283,7 @@ function CardTelemetry({
             return (
               <div key={ch.month} className={`card-bar-col${isPeak ? ' is-peak' : ''}`}>
                 <i style={{ height: `${Math.max(val > 0 ? 12 : 5, Math.round((val / maxMonth) * 100))}%` }} />
-                <span>{monthLabel(ch.month).slice(0, 3)}</span>
+                <span>{monthLabel(ch.month, locale).slice(0, 3)}</span>
               </div>
             );
           })}
@@ -849,7 +1301,7 @@ function CardTelemetry({
           {dowPrompts.map((val, idx) => (
             <div key={idx} className={`card-bar-col${idx === peakDay ? ' is-peak' : ''}`}>
               <i style={{ height: `${Math.max(val > 0 ? 14 : 6, Math.round((val / maxDay) * 100))}%` }} />
-              <span>{WEEKDAY_SHORT[idx]}</span>
+              <span>{WEEKDAY_SHORT_BY_LOCALE[locale][idx]}</span>
             </div>
           ))}
         </div>
@@ -922,7 +1374,7 @@ function CardTelemetry({
         </div>
         <div className="card-chip-row">
           <span><b>@{gh.login}</b></span>
-          <span><b>{format(gh.activeDays)}</b> días</span>
+          <span><b>{format(gh.activeDays)}</b> {copy.days}</span>
           {!isPublic && <span><b>{format(gh.commits)}</b> commits</span>}
           {!isPublic && <span><b>{format(gh.pullRequests)}</b> PRs</span>}
         </div>
@@ -936,10 +1388,10 @@ function CardTelemetry({
     const toolScore = Math.min(99, Math.max(25, Math.round(Math.log10(Math.max(10, totals.toolCalls)) * 24)));
     const chaosScore = Math.min(99, Math.max(12, (totals.errorSteps + totals.statusErrorSteps) * 4));
     const stats = [
-      ['NOCTURNIDAD', nightScore],
-      ['PERSISTENCIA', persistScore],
-      ['TOOL-FU', toolScore],
-      ['CAOS', chaosScore],
+      [copy.rpgStats.night, nightScore],
+      [copy.rpgStats.persist, persistScore],
+      [copy.rpgStats.tool, toolScore],
+      [copy.rpgStats.chaos, chaosScore],
     ] as const;
     return (
       <div className="card-viz card-viz-rpg" aria-hidden="true">
@@ -962,13 +1414,13 @@ function CardTelemetry({
     return (
       <div className="card-viz card-viz-versus" aria-hidden="true">
         <div>
-          <span>{isAi ? 'HUMANO' : 'ANTES'}</span>
-          <strong>{isAi ? `${format(totals.humanPrompts)} prompts` : `${format(errs)} fallos`}</strong>
+          <span>{isAi ? copy.vsHuman : copy.vsBefore}</span>
+          <strong>{isAi ? `${format(totals.humanPrompts)} prompts` : `${format(errs)} ${copy.fails}`}</strong>
         </div>
         <em>VS</em>
         <div>
-          <span>{isAi ? 'IA / PASOS' : 'DESPUÉS'}</span>
-          <strong>{isAi ? `${format(totals.totalSteps)} pasos` : `${format(totals.toolCalls)} tools`}</strong>
+          <span>{isAi ? copy.vsAiSteps : copy.vsAfter}</span>
+          <strong>{isAi ? `${format(totals.totalSteps)} ${copy.steps}` : `${format(totals.toolCalls)} tools`}</strong>
         </div>
       </div>
     );
@@ -976,9 +1428,9 @@ function CardTelemetry({
 
   if (kind === 'timeline-arc') {
     const steps = [
-      ['INICIO', dateRange.firstDate || '—'],
-      ['RACHA', `${format(dateRange.maxStreak)}d`],
-      ['ACTIVOS', `${format(dateRange.totalActiveDays)}d`],
+      [copy.tlStart, dateRange.firstDate || '—'],
+      [copy.tlStreak, `${format(dateRange.maxStreak)}d`],
+      [copy.tlActive, `${format(dateRange.totalActiveDays)}d`],
     ];
     return (
       <div className="card-viz card-viz-timeline" aria-hidden="true">
@@ -998,7 +1450,7 @@ function CardTelemetry({
   if (kind === 'token-cloud') {
     const phrases = (payload.chaos?.catchphrases ?? []).slice(0, 3).map(p => `«${p.label}» ×${p.count}`);
     const langs = Object.entries(platforms).slice(0, 3).map(([k, v]) => `${k} · ${format(v.prompts)}`);
-    const chips = phrases.length > 0 ? phrases : langs.length > 0 ? langs : [`${format(totals.userWords)} palabras`, `${format(totals.humanPrompts)} prompts`];
+    const chips = phrases.length > 0 ? phrases : langs.length > 0 ? langs : [`${format(totals.userWords)} ${copy.words}`, `${format(totals.humanPrompts)} prompts`];
     return (
       <div className="card-viz card-viz-tokens" aria-hidden="true">
         <div className="card-chip-row">
@@ -1012,13 +1464,13 @@ function CardTelemetry({
     return (
       <div className="card-viz card-viz-ticket" aria-hidden="true">
         <div className="card-ticket-row">
-          <span>EDICIÓN {payload.coverage?.year || new Date().getFullYear()}</span>
+          <span>{copy.edition} {payload.coverage?.year || new Date().getFullYear()}</span>
           <span>●</span>
-          <span>{story.badge ?? 'SELECCIÓN OFICIAL'}</span>
+          <span>{story.badge ?? copy.officialSel}</span>
         </div>
         <div className="card-chip-row">
           <span><b>{format(totals.humanPrompts)}</b> prompts</span>
-          <span><b>{format(dateRange.totalActiveDays)}</b> días</span>
+          <span><b>{format(dateRange.totalActiveDays)}</b> {copy.days}</span>
           <span><b>{format(totals.toolCalls)}</b> tools</span>
         </div>
       </div>
@@ -1030,16 +1482,16 @@ function CardTelemetry({
     const topPlatform = Object.entries(platforms).sort((a, b) => b[1].prompts - a[1].prompts)[0]?.[0];
     const items = summaryMood === 'pro'
       ? [
-          [format(totals.humanPrompts), 'prompts humanos'],
+          [format(totals.humanPrompts), copy.humanPrompts],
           [format(totals.toolCalls), 'tool calls'],
-          [`${rangeOrZero(dateRange.maxStreak)}d`, 'mejor racha'],
-          [`${String(peak).padStart(2, '0')}:00`, 'hora pico'],
+          [`${rangeOrZero(dateRange.maxStreak, locale)}d`, copy.bestStreak],
+          [`${String(peak).padStart(2, '0')}:00`, copy.peakHour],
         ]
       : [
-          [format(totals.errorSteps + totals.statusErrorSteps), 'errores en logs'],
+          [format(totals.errorSteps + totals.statusErrorSteps), copy.errorLogs],
           [format(totals.toolCalls), 'tool calls'],
-          [phrase ? `${phrase.count}×` : `${dateRange.totalActiveDays}d`, phrase ? `«${phrase.label}»` : 'días activos'],
-          [`${night}%`, 'nocturno'],
+          [phrase ? `${phrase.count}×` : `${dateRange.totalActiveDays}d`, phrase ? `«${phrase.label}»` : copy.activeDays],
+          [`${night}%`, copy.nightLabel],
         ];
     return (
       <div className="card-viz card-viz-summary" aria-hidden="true">
@@ -1051,7 +1503,7 @@ function CardTelemetry({
             </div>
           ))}
         </div>
-        {topPlatform && <p className="card-summary-foot">Copiloto principal: <b>{topPlatform}</b> · {dateRange.firstDate || '—'} → {dateRange.lastDate || '—'}</p>}
+        {topPlatform && <p className="card-summary-foot">{copy.mainCopilot} <b>{topPlatform}</b> · {dateRange.firstDate || '—'} → {dateRange.lastDate || '—'}</p>}
       </div>
     );
   }
@@ -1108,6 +1560,7 @@ function StoryCardSurface({
   cardRef?: React.RefObject<HTMLElement | null>;
   exportMode?: boolean;
 }) {
+  const { locale } = useI18n();
   const theme = storyTheme(story);
   const layout = story.layout ?? 'poster';
   const kind = story.visualKind ?? 'default';
@@ -1117,8 +1570,12 @@ function StoryCardSurface({
   const displayTitle =
     kind === 'summary' && summaryMood === 'chaos'
       ? payload.chaos?.catchphrases[0]
-        ? `«${payload.chaos.catchphrases[0].label}» y seguimos.`
-        : 'Compilar. Fallar. Repetir.'
+        ? locale === 'en'
+          ? `“${payload.chaos.catchphrases[0].label}” and we ship.`
+          : `«${payload.chaos.catchphrases[0].label}» y seguimos.`
+        : locale === 'en'
+          ? 'Compile. Fail. Repeat.'
+          : 'Compilar. Fallar. Repetir.'
       : story.title;
 
   const stickerEl = (
@@ -1223,6 +1680,107 @@ export function WrappedStories({
   local?: boolean;
   onShare?: (story: WrappedStory) => void;
 }) {
+  const { locale } = useI18n();
+  const copy = pick(locale, {
+    es: {
+      shareQuestion: '¿Cómo fue tu año con IA? #AIWrapped',
+      pngAttached: 'PNG descargado. Adjúntalo a tu publicación.',
+      shareReady: 'Imagen lista. Pulsa Compartir PNG para elegir una aplicación.',
+      pngHighRes: 'PNG descargado en alta resolución. Listo para compartir.',
+      pngFailed: 'No se pudo generar el PNG. Inténtalo de nuevo.',
+      imgCopied: 'Imagen copiada al portapapeles. Pégala directo en X, Discord o Slack.',
+      imgNoClip: 'Tu navegador no permite copiar imágenes; descargamos el PNG.',
+      imgFailed: 'No se pudo copiar la imagen. Usa Descargar tarjeta.',
+      txtCopied: 'Texto copiado. Pégalo junto a tu tarjeta.',
+      txtFailed: 'No se pudo copiar al portapapeles.',
+      collectionLabel: 'Colección',
+      curatedOpt: 'Selección',
+      allOpt: 'Todas',
+      chooseStoryAria: 'Elegir Story',
+      storyOfAria: (pos: number, label: string) => `Story ${pos}: ${label}`,
+      srStatus: (pos: number, len: number, title: string) => `Story ${pos} de ${len}: ${title}`,
+      prevBtn: 'Anterior',
+      restartTitle: 'Reiniciar',
+      pauseBtn: 'Pausar',
+      playBtn: 'Reproducir',
+      muteBtn: 'Silenciar',
+      soundBtn: 'Sonido',
+      expandBtn: 'Ampliar',
+      nextBtn: 'Siguiente',
+      privateNote: 'Tu asistente marcó esta historia como privada.',
+      reviewNote: 'Resumen escrito por tu asistente. Revísalo antes de compartirlo.',
+      moodAria: 'Estilo de resumen',
+      proBtn: '↗ Modo Pro',
+      chaosBtn: '✳ Modo Caos',
+      formatAria: 'Formato de descarga',
+      fmtLabels: { story: 'Stories', x: 'X / grupos', post: 'Post 4:5', square: 'Cuadrado' },
+      renderingPng: 'Generando PNG…',
+      downloadCard: (dims: string) => `Descargar tarjeta (${dims})`,
+      imgCopiedBtn: 'Imagen copiada',
+      copyImgBtn: 'Copiar imagen',
+      sharePngBtn: 'Compartir PNG',
+      shareBtn: 'Compartir',
+      copyTxtBtn: 'Copiar texto',
+      openX: 'Abrir X',
+      editPoster: 'Editar en póster',
+      aliasLabel: 'Alias:',
+      aliasAria: 'Tu alias en la tarjeta',
+      exportHint: 'Sin prompts privados ni rutas locales en el PNG.',
+      eyebrow: 'TU REWIND EN TARJETAS',
+      heading: 'El año en Stories.',
+      dialogAria: 'Reproductor de Stories',
+      closeBtn: 'Cerrar',
+    },
+    en: {
+      shareQuestion: 'How was your year with AI? #AIWrapped',
+      pngAttached: 'PNG downloaded. Attach it to your post.',
+      shareReady: 'Image ready. Press Share PNG to pick an app.',
+      pngHighRes: 'High-res PNG downloaded. Ready to share.',
+      pngFailed: 'Could not generate PNG. Please try again.',
+      imgCopied: 'Image copied to clipboard. Paste it directly into X, Discord, or Slack.',
+      imgNoClip: 'Your browser cannot copy images; downloaded the PNG instead.',
+      imgFailed: 'Could not copy image. Use Download card instead.',
+      txtCopied: 'Caption copied. Paste it alongside your card.',
+      txtFailed: 'Could not access clipboard.',
+      collectionLabel: 'Deck',
+      curatedOpt: 'Curated',
+      allOpt: 'All',
+      chooseStoryAria: 'Select Story',
+      storyOfAria: (pos: number, label: string) => `Story ${pos}: ${label}`,
+      srStatus: (pos: number, len: number, title: string) => `Story ${pos} of ${len}: ${title}`,
+      prevBtn: 'Previous',
+      restartTitle: 'Restart',
+      pauseBtn: 'Pause',
+      playBtn: 'Play',
+      muteBtn: 'Mute',
+      soundBtn: 'Sound',
+      expandBtn: 'Expand',
+      nextBtn: 'Next',
+      privateNote: 'Your assistant marked this story as private.',
+      reviewNote: 'Written by your assistant. Review carefully before sharing.',
+      moodAria: 'Summary mood',
+      proBtn: '↗ Pro Mode',
+      chaosBtn: '✳ Chaos Mode',
+      formatAria: 'Download aspect ratio',
+      fmtLabels: { story: 'Stories', x: 'X / socials', post: 'Post 4:5', square: 'Square' },
+      renderingPng: 'Rendering PNG…',
+      downloadCard: (dims: string) => `Download card (${dims})`,
+      imgCopiedBtn: 'Image copied',
+      copyImgBtn: 'Copy image',
+      sharePngBtn: 'Share PNG',
+      shareBtn: 'Share',
+      copyTxtBtn: 'Copy caption',
+      openX: 'Open X',
+      editPoster: 'Edit in poster studio',
+      aliasLabel: 'Alias:',
+      aliasAria: 'Alias shown on card',
+      exportHint: 'No private prompts or local paths in the PNG.',
+      eyebrow: 'YOUR REWIND IN CARDS',
+      heading: 'Your year in Stories.',
+      dialogAria: 'Stories Player',
+      closeBtn: 'Close',
+    },
+  });
   const [showAll, setShowAll] = useState(false);
   const stories = showAll ? collection.all : collection.curated;
   const [index, setIndex] = useState(0);
@@ -1329,8 +1887,8 @@ export function WrappedStories({
 
   const shareText = useMemo(() => {
     if (!story) return '';
-    return `${story.caption ?? `${story.title} ${story.value ? `${story.value} ${story.unit}.` : story.detail}`} ¿Cómo fue tu año con IA? #AIWrapped`;
-  }, [story]);
+    return `${story.caption ?? `${story.title} ${story.value ? `${story.value} ${story.unit}.` : story.detail}`} ${copy.shareQuestion}`;
+  }, [story, copy.shareQuestion]);
 
   const shareUrl =
     !local && !isDemo && typeof window !== 'undefined' && !['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
@@ -1361,7 +1919,7 @@ export function WrappedStories({
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         triggerDownload(prepared.data, filename);
-        setExportMsg('PNG descargado. Adjúntalo a tu publicación.');
+        setExportMsg(copy.pngAttached);
       }
       return;
     }
@@ -1376,14 +1934,14 @@ export function WrappedStories({
         const file = new File([blob], filename, { type: 'image/png' });
         if (navigator.canShare?.({ files: [file] })) {
           setPrepared({ data, file, key: exportKey });
-          setExportMsg('Imagen lista. Pulsa Compartir PNG para elegir una aplicación.');
+          setExportMsg(copy.shareReady);
           return;
         }
       }
       triggerDownload(data, filename);
-      setExportMsg('PNG descargado en alta resolución. Listo para compartir.');
+      setExportMsg(copy.pngHighRes);
     } catch {
-      setExportMsg('No se pudo generar el PNG. Inténtalo de nuevo.');
+      setExportMsg(copy.pngFailed);
     } finally {
       setBusy(false);
     }
@@ -1400,14 +1958,14 @@ export function WrappedStories({
       if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
         setCopiedImage(true);
-        setExportMsg('Imagen copiada al portapapeles. Pégala directo en X, Discord o Slack.');
+        setExportMsg(copy.imgCopied);
         setTimeout(() => setCopiedImage(false), 2500);
       } else {
         triggerDownload(data, filename);
-        setExportMsg('Tu navegador no permite copiar imágenes; descargamos el PNG.');
+        setExportMsg(copy.imgNoClip);
       }
     } catch {
-      setExportMsg('No se pudo copiar la imagen. Usa Descargar tarjeta.');
+      setExportMsg(copy.imgFailed);
     } finally {
       setBusy(false);
     }
@@ -1424,10 +1982,10 @@ export function WrappedStories({
     try {
       await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
       setCopied(true);
-      setExportMsg('Texto copiado. Pégalo junto a tu tarjeta.');
+      setExportMsg(copy.txtCopied);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      setExportMsg('No se pudo copiar al portapapeles.');
+      setExportMsg(copy.txtFailed);
     }
   }
 
@@ -1452,7 +2010,7 @@ export function WrappedStories({
       {collection.all.length > collection.curated.length && (
         <div className="story-toolbar">
           <label className="rewind-roast-option">
-            Colección
+            {copy.collectionLabel}
             <select
               className="field"
               value={Number(showAll)}
@@ -1462,20 +2020,20 @@ export function WrappedStories({
                 setPlaying(false);
               }}
             >
-              <option value="0">Selección · {collection.curated.length}</option>
-              <option value="1">Todas · {collection.all.length}</option>
+              <option value="0">{copy.curatedOpt} · {collection.curated.length}</option>
+              <option value="1">{copy.allOpt} · {collection.all.length}</option>
             </select>
           </label>
         </div>
       )}
 
-      <div className="story-progress" role="group" aria-label="Elegir Story">
+      <div className="story-progress" role="group" aria-label={copy.chooseStoryAria}>
         {stories.map((item, position) => (
           <button
             key={item.id}
             type="button"
             aria-current={position === safeIndex ? 'step' : undefined}
-            aria-label={`Story ${position + 1}: ${item.label}`}
+            aria-label={copy.storyOfAria(position + 1, item.label)}
             onClick={() => {
               setExportMsg('');
               setIndex(position);
@@ -1489,7 +2047,7 @@ export function WrappedStories({
       </div>
 
       <p className="sr-only" role="status">
-        Story {safeIndex + 1} de {stories.length}: {story.title}
+        {copy.srStatus(safeIndex + 1, stories.length, story.title)}
       </p>
 
       <div
@@ -1524,11 +2082,11 @@ export function WrappedStories({
 
       <div className="story-navigation">
         <button type="button" className="secondary-action" disabled={safeIndex === 0} onClick={() => step(-1)}>
-          <ArrowLeft size={16} aria-hidden="true" /> Anterior
+          <ArrowLeft size={16} aria-hidden="true" /> {copy.prevBtn}
         </button>
         <div className="story-transport">
-          <button type="button" onClick={() => { setIndex(0); setPlaying(false); }} title="Reiniciar">
-            <RotateCcw size={14} aria-hidden="true" /> Reiniciar
+          <button type="button" onClick={() => { setIndex(0); setPlaying(false); }} title={copy.restartTitle}>
+            <RotateCcw size={14} aria-hidden="true" /> {copy.restartTitle}
           </button>
           <button
             type="button"
@@ -1539,20 +2097,20 @@ export function WrappedStories({
             }}
           >
             {playing ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
-            {playing ? 'Pausar' : 'Reproducir'}
+            {playing ? copy.pauseBtn : copy.playBtn}
           </button>
           <button type="button" aria-pressed={Boolean(audio)} onClick={toggleAudio}>
             {audio ? <Volume2 size={14} aria-hidden="true" /> : <VolumeX size={14} aria-hidden="true" />}
-            {audio ? 'Silenciar' : 'Sonido'}
+            {audio ? copy.muteBtn : copy.soundBtn}
           </button>
           {!expanded && (
             <button type="button" onClick={() => setExpanded(true)}>
-              <Maximize size={14} aria-hidden="true" /> Ampliar
+              <Maximize size={14} aria-hidden="true" /> {copy.expandBtn}
             </button>
           )}
         </div>
         <button type="button" className="secondary-action" disabled={safeIndex === stories.length - 1} onClick={() => step(1)}>
-          Siguiente <ArrowRight size={16} aria-hidden="true" />
+          {copy.nextBtn} <ArrowRight size={16} aria-hidden="true" />
         </button>
       </div>
 
@@ -1561,28 +2119,26 @@ export function WrappedStories({
           {story.editorial && (
             <p className="story-review-note">
               <ShieldCheck size={14} aria-hidden="true" />{' '}
-              {story.shareable === false
-                ? 'Tu asistente marcó esta historia como privada.'
-                : 'Resumen escrito por tu asistente. Revísalo antes de compartirlo.'}
+              {story.shareable === false ? copy.privateNote : copy.reviewNote}
             </p>
           )}
 
           <div className="card-share-controls">
             {hasSummaryToggle && (
-              <div className="segmented" role="group" aria-label="Estilo de resumen">
+              <div className="segmented" role="group" aria-label={copy.moodAria}>
                 <button type="button" aria-pressed={summaryMood === 'pro'} onClick={() => setSummaryMood('pro')}>
-                  ↗ Modo Pro
+                  {copy.proBtn}
                 </button>
                 <button type="button" aria-pressed={summaryMood === 'chaos'} onClick={() => setSummaryMood('chaos')}>
-                  ✳ Modo Caos
+                  {copy.chaosBtn}
                 </button>
               </div>
             )}
 
-            <div className="segmented" role="group" aria-label="Formato de descarga">
-              {(Object.entries(CARD_FORMATS) as Array<[CardFormat, (typeof CARD_FORMATS)[CardFormat]]>).map(([key, item]) => (
+            <div className="segmented" role="group" aria-label={copy.formatAria}>
+              {(Object.keys(CARD_FORMATS) as CardFormat[]).map(key => (
                 <button key={key} type="button" aria-pressed={exportFormat === key} onClick={() => setExportFormat(key)}>
-                  {item.label}
+                  {copy.fmtLabels[key]}
                 </button>
               ))}
             </div>
@@ -1596,7 +2152,7 @@ export function WrappedStories({
               onClick={() => void exportCard(false)}
             >
               {busy ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} aria-hidden="true" />}
-              {busy ? 'Generando PNG…' : `Descargar tarjeta (${fmt.caption.split(' · ')[0]})`}
+              {busy ? copy.renderingPng : copy.downloadCard(fmt.caption.split(' · ')[0])}
             </button>
             <button
               type="button"
@@ -1605,7 +2161,7 @@ export function WrappedStories({
               onClick={() => void copyImageToClipboard()}
             >
               {copiedImage ? <Check size={15} aria-hidden="true" /> : <ImageIcon size={15} aria-hidden="true" />}
-              {copiedImage ? 'Imagen copiada' : 'Copiar imagen'}
+              {copiedImage ? copy.imgCopiedBtn : copy.copyImgBtn}
             </button>
             <button
               type="button"
@@ -1614,10 +2170,10 @@ export function WrappedStories({
               onClick={() => void exportCard(true)}
             >
               <Share2 size={15} aria-hidden="true" />
-              {prepared?.key === exportKey ? 'Compartir PNG' : 'Compartir'}
+              {prepared?.key === exportKey ? copy.sharePngBtn : copy.shareBtn}
             </button>
             <button type="button" className="text-action" disabled={story.shareable === false} onClick={() => void copyCaption()}>
-              {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />} Copiar texto
+              {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />} {copy.copyTxtBtn}
             </button>
             {story.shareable !== false && (
               <a
@@ -1626,7 +2182,7 @@ export function WrappedStories({
                 target="_blank"
                 rel="noreferrer"
               >
-                Abrir X <ArrowUpRight size={15} aria-hidden="true" />
+                {copy.openX} <ArrowUpRight size={15} aria-hidden="true" />
               </a>
             )}
             {onShare && (
@@ -1641,23 +2197,23 @@ export function WrappedStories({
                   else onShare(story);
                 }}
               >
-                <Sparkles size={14} aria-hidden="true" /> Editar en póster
+                <Sparkles size={14} aria-hidden="true" /> {copy.editPoster}
               </button>
             )}
           </div>
 
           <div className="card-share-meta">
             <label className="card-alias-inline">
-              <span>Alias:</span>
+              <span>{copy.aliasLabel}</span>
               <input
                 className="field"
                 maxLength={24}
                 value={alias}
                 onChange={e => setAlias(e.target.value.replace(/[^\p{L}\p{N}._-]/gu, ''))}
-                aria-label="Tu alias en la tarjeta"
+                aria-label={copy.aliasAria}
               />
             </label>
-            <span className="card-export-hint">Sin prompts privados ni rutas locales en el PNG.</span>
+            <span className="card-export-hint">{copy.exportHint}</span>
           </div>
 
           {exportMsg && (
@@ -1696,14 +2252,14 @@ export function WrappedStories({
     <section className="result-stories" id="lectura" tabIndex={-1} aria-labelledby="result-stories-heading">
       <div className="story-editorial">
         <div>
-          {guided && <p className="eyebrow">TU REWIND EN TARJETAS</p>}
-          <h2 id="result-stories-heading">El año en Stories.</h2>
+          {guided && <p className="eyebrow">{copy.eyebrow}</p>}
+          <h2 id="result-stories-heading">{copy.heading}</h2>
         </div>
       </div>
       {expanded ? (
-        <dialog ref={dialog} className="rewind-dialog" aria-label="Reproductor de Stories" onClose={() => setExpanded(false)}>
+        <dialog ref={dialog} className="rewind-dialog" aria-label={copy.dialogAria} onClose={() => setExpanded(false)}>
           <button type="button" className="secondary-action rewind-close" onClick={() => dialog.current?.close()}>
-            Cerrar
+            {copy.closeBtn}
           </button>
           {player}
         </dialog>

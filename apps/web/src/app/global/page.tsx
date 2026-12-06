@@ -1,5 +1,72 @@
 import Link from 'next/link';
 import { HubShell } from '@/components/hub-shell';
+import { fmtNumber, pick } from '@/lib/i18n';
+import { getServerLocale } from '@/lib/i18n-server';
 import { listSubmissions } from '@/lib/store';
-export const dynamic='force-dynamic';
-export default async function Community(){const real=(await listSubmissions()).filter(s=>!s.isDemo&&s.includeInLeaderboard);return <HubShell><div className="page-heading"><p className="eyebrow">COMUNIDAD · PARTICIPACIÓN VOLUNTARIA</p><h1>Historias compartidas.</h1><p>{real.length} perfiles publicados voluntariamente. Datos declarados: no verificamos la identidad ni la integridad del historial. Las demos no entran aquí.</p></div>{real.length?<div className="coverage-list">{real.map(s=><Link className="panel" href={`/u/${s.slug}`} key={s.id}><h2>@{s.handle}</h2><p>{s.stats.prompts.toLocaleString('es-ES')} prompts · {s.stats.activeDays} días · {s.year}</p><span className="text-action">Ver Wrapped ↗</span></Link>)}</div>:<div className="panel"><h2>La primera historia puede ser la tuya.</h2><p>No necesitas publicar un perfil para descargar tus tarjetas.</p><Link className="primary-action" href="/upload">Crear mi Wrapped ↗</Link></div>}<p className="notice" style={{marginTop:24}}>Los historiales tienen distinta cobertura. Más prompts no significa más productividad. No mostramos percentiles sin una muestra mínima de 20 perfiles reales.</p></HubShell>;}
+
+export const dynamic = 'force-dynamic';
+
+export default async function Community() {
+  const locale = await getServerLocale();
+  const real = (await listSubmissions()).filter(s => !s.isDemo && s.includeInLeaderboard);
+  const copy = pick(locale, {
+    es: {
+      eyebrow: 'COMUNIDAD · PARTICIPACIÓN VOLUNTARIA',
+      title: 'Historias compartidas.',
+      subtitle: `${real.length} perfiles publicados voluntariamente. Datos declarados: no verificamos la identidad ni la integridad del historial. Las demos no entran aquí.`,
+      days: 'días',
+      viewWrapped: 'Ver Wrapped ↗',
+      emptyTitle: 'La primera historia puede ser la tuya.',
+      emptyBody: 'No necesitas publicar un perfil para descargar tus tarjetas.',
+      createMine: 'Crear mi Wrapped ↗',
+      notice:
+        'Los historiales tienen distinta cobertura. Más prompts no significa más productividad. No mostramos percentiles sin una muestra mínima de 20 perfiles reales.',
+    },
+    en: {
+      eyebrow: 'COMMUNITY · OPT-IN DIRECTORY',
+      title: 'Shared stories.',
+      subtitle: `${real.length} profiles published voluntarily. Self-reported stats: we do not verify identity or history completeness. Demos stay out of this list.`,
+      days: 'days',
+      viewWrapped: 'View Wrapped ↗',
+      emptyTitle: 'The first story can be yours.',
+      emptyBody: 'You do not need to publish a profile to download your cards.',
+      createMine: 'Create my Wrapped ↗',
+      notice:
+        'Histories vary in source coverage. More prompts do not mean higher productivity. We do not display percentiles until at least 20 real profiles are listed.',
+    },
+  });
+
+  return (
+    <HubShell>
+      <div className="page-heading">
+        <p className="eyebrow">{copy.eyebrow}</p>
+        <h1>{copy.title}</h1>
+        <p>{copy.subtitle}</p>
+      </div>
+      {real.length ? (
+        <div className="coverage-list">
+          {real.map(s => (
+            <Link className="panel" href={`/u/${s.slug}`} key={s.id}>
+              <h2>@{s.handle}</h2>
+              <p>
+                {fmtNumber(s.stats.prompts, locale)} prompts · {s.stats.activeDays} {copy.days} · {s.year}
+              </p>
+              <span className="text-action">{copy.viewWrapped}</span>
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <div className="panel">
+          <h2>{copy.emptyTitle}</h2>
+          <p>{copy.emptyBody}</p>
+          <Link className="primary-action" href="/upload">
+            {copy.createMine}
+          </Link>
+        </div>
+      )}
+      <p className="notice" style={{ marginTop: 24 }}>
+        {copy.notice}
+      </p>
+    </HubShell>
+  );
+}

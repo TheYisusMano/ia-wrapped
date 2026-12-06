@@ -17,9 +17,10 @@ import {
   Zap,
 } from 'lucide-react';
 import { compareSubmissions, type SubmissionSummary } from '@ai-wrapped/core';
+import { useI18n } from '@/components/i18n-provider';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { fmt } from '@/lib/utils';
+import { fmtNumber, pick, translateArchetype } from '@/lib/i18n';
 
 export function PartyClient({
   submissions,
@@ -30,6 +31,8 @@ export function PartyClient({
   initialA: string;
   initialB: string;
 }) {
+  const { locale } = useI18n();
+  const fmt = (n: number) => fmtNumber(n, locale);
   const router = useRouter();
   const [slugA, setSlugA] = useState(initialA);
   const [slugB, setSlugB] = useState(initialB);
@@ -38,6 +41,109 @@ export function PartyClient({
   const subA = submissions.find(s => s.slug === slugA) || submissions[0];
   const subB = submissions.find(s => s.slug === slugB) || submissions[1] || submissions[0];
   const cmp = compareSubmissions(subA, subB);
+
+  const copy = pick(locale, {
+    es: {
+      title: 'Wrapped Party · Comparativa',
+      subtitle: 'Enfrenta tu Wrapped contra cualquier usuario existente, perfil subido o máquina tuya con 1 clic.',
+      uploadMine: 'Subir el mío',
+      swap: 'Intercambiar',
+      linkCopied: 'Link copiado',
+      copyLink: 'Copiar link Party',
+      rosterHeading: (count: number) => `Usuarios existentes listos para comparar (${count})`,
+      rosterSub: 'Haz clic en «Retar como Lado B» en cualquier perfil existente para medir cómo estás frente a él.',
+      worstPromptLink: 'Ver su peor prompt',
+      demoBadge: 'Demo',
+      realBadge: 'Real',
+      sideA: 'Lado A',
+      sideB: 'Lado B',
+      stepsPerPrompt: 'pasos/p',
+      peakPrefix: 'Pico',
+      nightWord: 'noche',
+      activeA: 'Activo A',
+      setA: 'Fijar A',
+      activeB: 'Activo B',
+      challengeB: 'Retar como B',
+      worstPromptShort: 'Peor prompt',
+      viewCards: 'Ver tarjetas',
+      selectA: 'Seleccionar perfil A',
+      selectB: 'Seleccionar perfil B',
+      promptsShort: 'p.',
+      combinedTotal: 'Total combinado',
+      promptsBetweenBoth: 'prompts entre ambos',
+      totalSteps: 'Pasos totales',
+      aiExecsSummed: 'ejecuciones IA sumadas',
+      nightKing: 'Rey nocturno',
+      nightKingSub: 'mayor actividad tras 18h',
+      chaosSurvivor: 'Sobreviviente Caos',
+      combinedErrors: (count: number) => `${fmt(count)} errores combinados`,
+      chartTitle: 'Curva horaria superpuesta (00h – 23h)',
+      chartAria: 'Comparativa de horario 24h',
+      metricHeader: 'Métrica',
+      rows: {
+        prompts: 'Prompts humanos',
+        steps: 'Pasos de agente',
+        autonomy: 'Autonomía (pasos/prompt)',
+        peakHour: 'Hora pico',
+        night: 'Nocturnidad (18–05h)',
+        ratio: 'Ratio palabras IA/Tú',
+        streak: 'Racha máxima',
+        chaos: 'Eventos de Caos',
+        model: 'Modelo #1',
+      },
+      days: 'días',
+    },
+    en: {
+      title: 'Wrapped Party · Head-to-Head',
+      subtitle: 'Face off your Wrapped against any existing user, shared profile, or another machine of yours in 1 click.',
+      uploadMine: 'Upload mine',
+      swap: 'Swap',
+      linkCopied: 'Link copied',
+      copyLink: 'Copy Party link',
+      rosterHeading: (count: number) => `Existing profiles ready to compare (${count})`,
+      rosterSub: 'Click “Challenge as Side B” on any existing profile to see how your stats stack up.',
+      worstPromptLink: 'Inspect worst prompt',
+      demoBadge: 'Demo',
+      realBadge: 'Real',
+      sideA: 'Side A',
+      sideB: 'Side B',
+      stepsPerPrompt: 'steps/p',
+      peakPrefix: 'Peak',
+      nightWord: 'night',
+      activeA: 'Active A',
+      setA: 'Set as A',
+      activeB: 'Active B',
+      challengeB: 'Challenge as B',
+      worstPromptShort: 'Worst prompt',
+      viewCards: 'View cards',
+      selectA: 'Select profile A',
+      selectB: 'Select profile B',
+      promptsShort: 'p.',
+      combinedTotal: 'Combined total',
+      promptsBetweenBoth: 'prompts between both',
+      totalSteps: 'Total steps',
+      aiExecsSummed: 'combined AI executions',
+      nightKing: 'Night owl',
+      nightKingSub: 'highest activity after 6 PM',
+      chaosSurvivor: 'Chaos Survivor',
+      combinedErrors: (count: number) => `${fmt(count)} combined errors`,
+      chartTitle: '24-Hour Overlaid Activity Curve (00h – 23h)',
+      chartAria: '24-hour activity comparison chart',
+      metricHeader: 'Metric',
+      rows: {
+        prompts: 'Human prompts',
+        steps: 'Agent steps',
+        autonomy: 'Autonomy (steps/prompt)',
+        peakHour: 'Peak hour',
+        night: 'Night shift (6 PM–5 AM)',
+        ratio: 'AI/Human word ratio',
+        streak: 'Longest streak',
+        chaos: 'Chaos events',
+        model: 'Top model',
+      },
+      days: 'days',
+    },
+  });
 
   function updatePair(nextA: string, nextB: string) {
     setSlugA(nextA);
@@ -68,55 +174,55 @@ export function PartyClient({
 
   const rows = [
     {
-      label: 'Prompts humanos',
+      label: copy.rows.prompts,
       a: fmt(subA.stats.prompts),
       b: fmt(subB.stats.prompts),
       winA: subA.stats.prompts >= subB.stats.prompts,
     },
     {
-      label: 'Pasos de agente',
+      label: copy.rows.steps,
       a: fmt(subA.stats.steps),
       b: fmt(subB.stats.steps),
       winA: subA.stats.steps >= subB.stats.steps,
     },
     {
-      label: 'Autonomía (pasos/prompt)',
+      label: copy.rows.autonomy,
       a: `${subA.stats.autonomyRatio}`,
       b: `${subB.stats.autonomyRatio}`,
       winA: subA.stats.autonomyRatio >= subB.stats.autonomyRatio,
     },
     {
-      label: 'Hora pico (UTC-4)',
+      label: copy.rows.peakHour,
       a: `${String(subA.stats.peakHour).padStart(2, '0')}:00`,
       b: `${String(subB.stats.peakHour).padStart(2, '0')}:00`,
       winA: subA.stats.nightPct >= subB.stats.nightPct,
     },
     {
-      label: 'Nocturnidad (18–05h)',
+      label: copy.rows.night,
       a: `${subA.stats.nightPct}%`,
       b: `${subB.stats.nightPct}%`,
       winA: subA.stats.nightPct >= subB.stats.nightPct,
     },
     {
-      label: 'Ratio palabras IA/Tú',
+      label: copy.rows.ratio,
       a: `${subA.stats.aiHumanRatio}x`,
       b: `${subB.stats.aiHumanRatio}x`,
       winA: subA.stats.aiHumanRatio >= subB.stats.aiHumanRatio,
     },
     {
-      label: 'Racha máxima',
-      a: `${subA.stats.maxStreak} días`,
-      b: `${subB.stats.maxStreak} días`,
+      label: copy.rows.streak,
+      a: `${subA.stats.maxStreak} ${copy.days}`,
+      b: `${subB.stats.maxStreak} ${copy.days}`,
       winA: subA.stats.maxStreak >= subB.stats.maxStreak,
     },
     {
-      label: 'Eventos de Caos',
+      label: copy.rows.chaos,
       a: fmt(subA.stats.chaosEvents),
       b: fmt(subB.stats.chaosEvents),
       winA: subA.stats.chaosEvents >= subB.stats.chaosEvents,
     },
     {
-      label: 'Modelo #1',
+      label: copy.rows.model,
       a: subA.stats.topModel,
       b: subB.stats.topModel,
       winA: true,
@@ -128,25 +234,23 @@ export function PartyClient({
     <div className="wrapped-tool editorial-party flex flex-col gap-6">
       <div className="tool-heading flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">Wrapped Party · Comparativa</h1>
-          <p className="text-xs font-medium text-[#c2c1d6] sm:text-sm">
-            Enfrenta tu Wrapped contra cualquier usuario existente, perfil subido o máquina tuya con 1 clic.
-          </p>
+          <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">{copy.title}</h1>
+          <p className="text-xs font-medium text-[#c2c1d6] sm:text-sm">{copy.subtitle}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="aura" size="sm">
             <Link href="/upload">
               <Upload />
-              <span>Subir el mío</span>
+              <span>{copy.uploadMine}</span>
             </Link>
           </Button>
           <Button variant="secondary" size="sm" onClick={() => updatePair(slugB, slugA)}>
             <ArrowLeftRight />
-            <span>Intercambiar</span>
+            <span>{copy.swap}</span>
           </Button>
           <Button variant="wrapped" size="sm" onClick={copyDuelLink}>
             {copied ? <Check /> : <Copy />}
-            <span>{copied ? 'Link copiado' : 'Copiar link Party'}</span>
+            <span>{copied ? copy.linkCopied : copy.copyLink}</span>
           </Button>
         </div>
       </div>
@@ -155,14 +259,12 @@ export function PartyClient({
       <section className="tool-panel flex flex-col gap-2.5 rounded-2xl border border-[#c5c4ff]/20 bg-[#121219] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-black text-white">Usuarios existentes listos para comparar ({submissions.length})</h2>
-            <p className="text-[11px] text-[#a5a3bd]">
-              Haz clic en «Retar como Lado B» en cualquier perfil existente para medir cómo estás frente a él.
-            </p>
+            <h2 className="text-sm font-black text-white">{copy.rosterHeading(submissions.length)}</h2>
+            <p className="text-[11px] text-[#a5a3bd]">{copy.rosterSub}</p>
           </div>
           <Link href="/investigate" className="inline-flex items-center gap-1 text-xs font-bold text-[#f3b54a] hover:underline">
             <FileWarning className="size-3.5" />
-            <span>Ver su peor prompt</span>
+            <span>{copy.worstPromptLink}</span>
           </Link>
         </div>
 
@@ -186,22 +288,22 @@ export function PartyClient({
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="break-all text-xs font-black text-white">@{s.handle}</span>
                       {s.isDemo ? (
-                        <Badge variant="coral">Demo</Badge>
+                        <Badge variant="coral">{copy.demoBadge}</Badge>
                       ) : s.verifiedMcp ? (
-                        <Badge variant="mint">Real</Badge>
+                        <Badge variant="mint">{copy.realBadge}</Badge>
                       ) : null}
-                      {isA && <Badge variant="lavender">Lado A</Badge>}
-                      {isB && <Badge variant="mint">Lado B</Badge>}
+                      {isA && <Badge variant="lavender">{copy.sideA}</Badge>}
+                      {isB && <Badge variant="mint">{copy.sideB}</Badge>}
                     </div>
                     <div className="break-words text-[11px] font-medium text-[#b4b2cf]">{s.machineLabel}</div>
                   </div>
-                  <span className="shrink-0 font-mono text-xs font-black text-[#c5c4ff]">{fmt(s.stats.prompts)} p.</span>
+                  <span className="shrink-0 font-mono text-xs font-black text-[#c5c4ff]">{fmt(s.stats.prompts)} {copy.promptsShort}</span>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono text-[#c2c1d6]">
-                  <span>{s.stats.autonomyRatio}x pasos/p</span>
-                  <span>Pico {String(s.stats.peakHour).padStart(2, '0')}:00</span>
-                  <span>{s.stats.nightPct}% noche</span>
+                  <span>{s.stats.autonomyRatio}x {copy.stepsPerPrompt}</span>
+                  <span>{copy.peakPrefix} {String(s.stats.peakHour).padStart(2, '0')}:00</span>
+                  <span>{s.stats.nightPct}% {copy.nightWord}</span>
                 </div>
 
                 <div className="flex items-center gap-1.5">
@@ -214,7 +316,7 @@ export function PartyClient({
                         : 'border border-[#c5c4ff]/30 bg-[#1e1d2b] text-[#d9d8f2] hover:bg-[#c5c4ff]/20'
                     }`}
                   >
-                    {isA ? 'Activo A' : 'Fijar A'}
+                    {isA ? copy.activeA : copy.setA}
                   </button>
                   <button
                     type="button"
@@ -225,7 +327,7 @@ export function PartyClient({
                         : 'border border-[#8fd65b]/30 bg-[#19231c] text-[#cbe9b8] hover:bg-[#8fd65b]/20'
                     }`}
                   >
-                    {isB ? 'Activo B' : 'Retar como B'}
+                    {isB ? copy.activeB : copy.challengeB}
                   </button>
                 </div>
               </div>
@@ -238,56 +340,56 @@ export function PartyClient({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="rounded-2xl border border-[#c5c4ff]/30 bg-[#141419] p-4">
           <div className="mb-2 flex items-center justify-between">
-            <Badge variant="lavender">Lado A</Badge>
+            <Badge variant="lavender">{copy.sideA}</Badge>
             <div className="flex items-center gap-3">
               <Link href={`/investigate?slug=${subA.slug}`} className="font-mono text-[10px] font-bold text-[#f3b54a] hover:underline">
-                Peor prompt
+                {copy.worstPromptShort}
               </Link>
               <Link href={`/u/${subA.slug}`} className="inline-flex items-center gap-1 font-mono text-[10px] font-bold text-[#c5c4ff] hover:underline">
-                Ver tarjetas <ExternalLink className="size-3" />
+                {copy.viewCards} <ExternalLink className="size-3" />
               </Link>
             </div>
           </div>
           <select
-            aria-label="Seleccionar perfil A"
+            aria-label={copy.selectA}
             value={subA.slug}
             onChange={e => updatePair(e.target.value, slugB)}
             className="w-full rounded-xl border border-white/15 bg-[#1c1c23] px-3 py-2 text-sm font-bold text-white outline-none focus:border-[#c5c4ff]"
           >
             {submissions.map(s => (
               <option key={s.slug} value={s.slug}>
-                @{s.handle} — {s.machineLabel} ({fmt(s.stats.prompts)} p.)
+                @{s.handle} — {s.machineLabel} ({fmt(s.stats.prompts)} {copy.promptsShort})
               </option>
             ))}
           </select>
-          <div className="mt-2 text-xs font-semibold text-[#c2c1d6]">{subA.archetype}</div>
+          <div className="mt-2 text-xs font-semibold text-[#c2c1d6]">{translateArchetype(subA.archetype, locale)}</div>
         </div>
 
         <div className="rounded-2xl border border-[#8fd65b]/30 bg-[#141419] p-4">
           <div className="mb-2 flex items-center justify-between">
-            <Badge variant="mint">Lado B</Badge>
+            <Badge variant="mint">{copy.sideB}</Badge>
             <div className="flex items-center gap-3">
               <Link href={`/investigate?slug=${subB.slug}`} className="font-mono text-[10px] font-bold text-[#f3b54a] hover:underline">
-                Peor prompt
+                {copy.worstPromptShort}
               </Link>
               <Link href={`/u/${subB.slug}`} className="inline-flex items-center gap-1 font-mono text-[10px] font-bold text-[#8fd65b] hover:underline">
-                Ver tarjetas <ExternalLink className="size-3" />
+                {copy.viewCards} <ExternalLink className="size-3" />
               </Link>
             </div>
           </div>
           <select
-            aria-label="Seleccionar perfil B"
+            aria-label={copy.selectB}
             value={subB.slug}
             onChange={e => updatePair(slugA, e.target.value)}
             className="w-full rounded-xl border border-white/15 bg-[#1c1c23] px-3 py-2 text-sm font-bold text-white outline-none focus:border-[#8fd65b]"
           >
             {submissions.map(s => (
               <option key={s.slug} value={s.slug}>
-                @{s.handle} — {s.machineLabel} ({fmt(s.stats.prompts)} p.)
+                @{s.handle} — {s.machineLabel} ({fmt(s.stats.prompts)} {copy.promptsShort})
               </option>
             ))}
           </select>
-          <div className="mt-2 text-xs font-semibold text-[#c2c1d6]">{subB.archetype}</div>
+          <div className="mt-2 text-xs font-semibold text-[#c2c1d6]">{translateArchetype(subB.archetype, locale)}</div>
         </div>
       </div>
 
@@ -295,35 +397,35 @@ export function PartyClient({
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <div className="rounded-xl border border-white/10 bg-[#17171c] p-3.5">
           <div className="flex items-center justify-between text-[11px] font-bold text-[#c2c1d6]">
-            <span>Total combinado</span>
+            <span>{copy.combinedTotal}</span>
             <Zap className="size-3.5 text-[#c5c4ff]" />
           </div>
           <div className="mt-1 text-xl font-black text-[#c5c4ff]">{fmt(cmp.combined.prompts)}</div>
-          <div className="text-[10.5px] text-[#c2c1d6]">prompts entre ambos</div>
+          <div className="text-[10.5px] text-[#c2c1d6]">{copy.promptsBetweenBoth}</div>
         </div>
         <div className="rounded-xl border border-white/10 bg-[#17171c] p-3.5">
           <div className="flex items-center justify-between text-[11px] font-bold text-[#c2c1d6]">
-            <span>Pasos totales</span>
+            <span>{copy.totalSteps}</span>
             <Trophy className="size-3.5 text-[#8fd65b]" />
           </div>
           <div className="mt-1 text-xl font-black text-[#8fd65b]">{fmt(cmp.combined.steps)}</div>
-          <div className="text-[10.5px] text-[#c2c1d6]">ejecuciones IA sumadas</div>
+          <div className="text-[10.5px] text-[#c2c1d6]">{copy.aiExecsSummed}</div>
         </div>
         <div className="rounded-xl border border-white/10 bg-[#17171c] p-3.5">
           <div className="flex items-center justify-between text-[11px] font-bold text-[#c2c1d6]">
-            <span>Rey nocturno</span>
+            <span>{copy.nightKing}</span>
             <Moon className="size-3.5 text-[#c5c4ff]" />
           </div>
           <div className="mt-1 truncate text-xl font-black text-white">@{cmp.winners.nightOwl}</div>
-          <div className="text-[10.5px] text-[#c2c1d6]">mayor actividad tras 18h</div>
+          <div className="text-[10.5px] text-[#c2c1d6]">{copy.nightKingSub}</div>
         </div>
         <div className="rounded-xl border border-white/10 bg-[#17171c] p-3.5">
           <div className="flex items-center justify-between text-[11px] font-bold text-[#c2c1d6]">
-            <span>Sobreviviente Caos</span>
+            <span>{copy.chaosSurvivor}</span>
             <Flame className="size-3.5 text-[#f3b54a]" />
           </div>
           <div className="mt-1 truncate text-xl font-black text-[#f3b54a]">@{cmp.winners.chaosSurvivor}</div>
-          <div className="text-[10.5px] text-[#c2c1d6]">{fmt(cmp.combined.chaosEvents)} errores combinados</div>
+          <div className="text-[10.5px] text-[#c2c1d6]">{copy.combinedErrors(cmp.combined.chaosEvents)}</div>
         </div>
       </div>
 
@@ -332,7 +434,7 @@ export function PartyClient({
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Sparkles className="size-4 text-[#c5c4ff]" />
-            <h2 className="text-sm font-black text-white">Curva horaria superpuesta (00h – 23h UTC-4)</h2>
+            <h2 className="text-sm font-black text-white">{copy.chartTitle}</h2>
           </div>
           <div className="flex items-center gap-4 text-[11px] font-bold">
             <span className="inline-flex items-center gap-1.5 text-[#c5c4ff]">
@@ -344,7 +446,7 @@ export function PartyClient({
           </div>
         </div>
 
-        <svg viewBox="0 0 600 120" className="h-32 w-full overflow-visible" role="img" aria-label="Comparativa de horario 24h">
+        <svg viewBox="0 0 600 120" className="h-32 w-full overflow-visible" role="img" aria-label={copy.chartAria}>
           <line x1="0" y1="112" x2="600" y2="112" stroke="rgba(255,255,255,0.12)" strokeWidth="1" />
           <polyline
             fill="none"
@@ -377,7 +479,7 @@ export function PartyClient({
       <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#141419]">
         <div className="grid grid-cols-3 border-b border-white/10 bg-[#1c1c23] px-4 py-3 text-xs font-black">
           <span className="text-[#c5c4ff]">@{subA.handle}</span>
-          <span className="text-center text-[#c2c1d6]">Métrica</span>
+          <span className="text-center text-[#c2c1d6]">{copy.metricHeader}</span>
           <span className="text-right text-[#8fd65b]">@{subB.handle}</span>
         </div>
         <div className="divide-y divide-dotted divide-white/15">

@@ -235,6 +235,10 @@ body {
 .site-header nav>a[aria-current=page]{color:var(--lime)}
 .site-header .nav-cta{border-color:#4c563b;background:#1d2217}
 .site-header nav>a[aria-label]{justify-content:center;min-width:44px}
+.lang-switch{display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--line);border-radius:8px;background:#161813;min-height:44px}
+.lang-switch button{border:0;background:transparent;color:var(--muted);font:600 11px var(--font-mono);letter-spacing:.06em;padding:7px 9px;border-radius:5px;min-height:36px;line-height:1}
+.lang-switch button:hover{color:var(--ink)}
+.lang-switch button[aria-pressed="true"]{background:var(--lime);color:#111}
 .site-footer{align-items:center}
 .footer-nav{display:flex;flex-wrap:wrap;gap:4px 20px}
 .footer-nav a{display:inline-flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:4px}
