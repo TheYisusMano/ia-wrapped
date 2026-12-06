@@ -11,7 +11,7 @@ const server = new McpServer({
 
 server.tool(
   'detect_ai_sources',
-  'Escanea en modo solo-lectura las rutas locales de Antigravity, T3 Code, Claude Code, Codex y Gemini CLI.',
+  'Escanea en modo solo-lectura las rutas locales de Antigravity, T3 Code, GitHub Copilot (VS Code y CLI), DeepSeek, Claude Code, Codex, Gemini CLI y Cursor.',
   {},
   async () => {
     const sources = detectAiSources();
@@ -28,9 +28,10 @@ server.tool(
     year: z.number().int().min(2000).max(2100).default(new Date().getFullYear()),
     timezone: z.string().default(Intl.DateTimeFormat().resolvedOptions().timeZone),
     anonymousMode: z.boolean().default(true),
+    deepseekPaths: z.array(z.string()).optional(),
   },
-  async ({ year, timezone, anonymousMode }) => {
-    const payload = extractLocalWrapped({ year, timezone, anonymousMode });
+  async ({ year, timezone, anonymousMode, deepseekPaths }) => {
+    const payload = extractLocalWrapped({ year, timezone, anonymousMode, deepseekPaths });
     const archetype = computeArchetype(payload);
     return {
       content: [

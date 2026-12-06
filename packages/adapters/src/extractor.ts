@@ -3,8 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { normalizeWrappedInput, sanitizePayload, type WrappedPayload } from '@ai-wrapped/core';
+import { normalizeWrappedInput, sanitizePayload, type ExtractedProviderEvent, type WrappedPayload } from '@ai-wrapped/core';
 import { findCursorDbPaths, findT3AcpBase } from './scanner.js';
+import { scanCopilotLocalEvents } from './copilot.js';
+import { scanDeepSeekLocalEvents } from './deepseek.js';
 
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
 export interface ExtractOptions {
@@ -15,6 +17,7 @@ export interface ExtractOptions {
   utcOffsetHours?: number;
   timezoneLabel?: string;
   anonymousMode?: boolean;
+  deepseekPaths?: string[];
 }
 interface Event {
   id: string; conversation: string; platform: string; timestamp: string;
@@ -339,6 +342,49 @@ export function extractLocalWrapped(options: ExtractOptions = {}): WrappedPayloa
   } else {
     sources.push({ name: 'Cursor', status: 'missing', files: 0, note: 'Sin base state.vscdb local.' });
   }
+
+  const pushProviderEvents = (list: ExtractedProviderEvent[]) => {
+    for (const ev of list) {
+      if (ev.kind === 'user') {
+        const cleaned = humanText(ev.text || '');
+        if (!cleaned) continue;
+        add({ id: ev.id, conversation: ev.conversation, platform: ev.platform, kind: 'user', timestamp: ev.timestamp, text: cleaned });
+      } else {
+        add({ id: ev.id, conversation: ev.conversation, platform: ev.platform, kind: ev.kind, timestamp: ev.timestamp, text: ev.text, tool: ev.tool });
+      }
+    }
+  };
+
+  // GitHub Copilot (VS Code chatSessions + Copilot CLI)
+  const copilotData = scanCopilotLocalEvents(home);
+  pushProviderEvents(copilotData.vsCodeEvents);
+  sources.push({
+    name: 'GitHub Copilot (VS Code)',
+    status: copilotData.vsCodeErrors && !copilotData.vsCodeEvents.length ? 'error' : copilotData.vsCodeFiles ? 'included' : 'missing',
+    files: copilotData.vsCodeFiles,
+    note: 'Sesiones chatSessions (.json y .jsonl) en solo lectura.',
+  });
+  if (copilotData.vsCodeErrors) warnings.push('GitHub Copilot (VS Code): algunos archivos de sesión no se pudieron leer.');
+
+  pushProviderEvents(copilotData.cliEvents);
+  sources.push({
+    name: 'GitHub Copilot CLI',
+    status: copilotData.cliErrors && !copilotData.cliEvents.length ? 'error' : copilotData.cliFiles ? 'included' : 'missing',
+    files: copilotData.cliFiles,
+    note: 'Sesiones locales en ~/.copilot/session-state.',
+  });
+
+  // DeepSeek Web exports (~/.deepseek o --deepseek)
+  const deepseekData = scanDeepSeekLocalEvents(home, options.deepseekPaths);
+  pushProviderEvents(deepseekData.events);
+  sources.push({
+    name: 'DeepSeek',
+    status: deepseekData.errors && !deepseekData.events.length ? 'error' : deepseekData.files ? 'included' : 'missing',
+    files: deepseekData.files,
+    note: 'Exportaciones locales conversations.json (~/.deepseek o --deepseek).',
+  });
+  if (deepseekData.errors) warnings.push('DeepSeek: algunos archivos de exportación no se pudieron leer.');
+
   // Native providers may replay the same prompt into another session; only collapse exact
   // text + timestamp copies, never repeated commands at different times.
   const promptKeys = new Set<string>();

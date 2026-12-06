@@ -1,4 +1,13 @@
-import { normalizeWrappedInput, sanitizePayload, type WrappedPayload } from '@ai-wrapped/core';
+import {
+  extractCopilotCliEvents,
+  extractCopilotEventsFromSession,
+  extractDeepSeekEventsFromExport,
+  isDeepSeekExportShape,
+  normalizeWrappedInput,
+  replayCopilotJsonl,
+  sanitizePayload,
+  type WrappedPayload,
+} from '@ai-wrapped/core';
 
 export interface BrowserLogFile {
   name: string;
@@ -129,6 +138,47 @@ export async function extractBrowserJsonlLogs(
 
     const rawTrimmed = file.text.trim();
     if (!rawTrimmed) continue;
+
+    // 0a. Check official DeepSeek Web export (`conversations.json`)
+    if (file.name.toLowerCase().endsWith('.json') && (rawTrimmed.startsWith('{') || rawTrimmed.startsWith('['))) {
+      try {
+        const parsedJson = JSON.parse(rawTrimmed);
+        if (isDeepSeekExportShape(parsedJson)) {
+          const dsEvents = extractDeepSeekEventsFromExport(parsedJson, file.name);
+          if (dsEvents.length) {
+            countsBySource.set('DeepSeek', (countsBySource.get('DeepSeek') || 0) + 1);
+            for (const ev of dsEvents) {
+              if (ev.kind === 'user') {
+                const text = humanText(ev.text || '');
+                if (text) add({ id: ev.id, conversation: ev.conversation, platform: ev.platform, timestamp: ev.timestamp, kind: 'user', text });
+              } else {
+                add({ id: ev.id, conversation: ev.conversation, platform: ev.platform, timestamp: ev.timestamp, kind: ev.kind, text: ev.text, tool: ev.tool });
+              }
+            }
+          }
+          continue;
+        }
+        // 0b. Check VS Code Copilot Chat `.json` session (`{ requests: [...] }`)
+        if (parsedJson && typeof parsedJson === 'object' && Array.isArray((parsedJson as { requests?: unknown }).requests)) {
+          const copEvents = extractCopilotEventsFromSession(parsedJson as Record<string, unknown>, file.name, 'GitHub Copilot (VS Code)');
+          if (copEvents.length) {
+            countsBySource.set('GitHub Copilot (VS Code)', (countsBySource.get('GitHub Copilot (VS Code)') || 0) + 1);
+            for (const ev of copEvents) {
+              if (ev.kind === 'user') {
+                const text = humanText(ev.text || '');
+                if (text) add({ id: ev.id, conversation: ev.conversation, platform: ev.platform, timestamp: ev.timestamp, kind: 'user', text });
+              } else {
+                add({ id: ev.id, conversation: ev.conversation, platform: ev.platform, timestamp: ev.timestamp, kind: ev.kind, text: ev.text, tool: ev.tool });
+              }
+            }
+          }
+          continue;
+        }
+      } catch {
+        // Fall through to standard row parsing below
+      }
+    }
+
     let rows: any[] = [];
     if (file.name.toLowerCase().endsWith('.json') && rawTrimmed.startsWith('{')) {
       try {
@@ -155,6 +205,41 @@ export async function extractBrowserJsonlLogs(
       }
     }
     if (!rows.length) continue;
+
+    // 0c. Check VS Code Copilot incremental `.jsonl` patch log (`kind: 0` with `v.requests`)
+    if (rows.some(r => r && r.kind === 0 && r.v && typeof r.v === 'object' && 'requests' in r.v)) {
+      const state = replayCopilotJsonl(file.text);
+      const copEvents = extractCopilotEventsFromSession(state, file.name, 'GitHub Copilot (VS Code)');
+      if (copEvents.length) {
+        countsBySource.set('GitHub Copilot (VS Code)', (countsBySource.get('GitHub Copilot (VS Code)') || 0) + 1);
+        for (const ev of copEvents) {
+          if (ev.kind === 'user') {
+            const text = humanText(ev.text || '');
+            if (text) add({ id: ev.id, conversation: ev.conversation, platform: ev.platform, timestamp: ev.timestamp, kind: 'user', text });
+          } else {
+            add({ id: ev.id, conversation: ev.conversation, platform: ev.platform, timestamp: ev.timestamp, kind: ev.kind, text: ev.text, tool: ev.tool });
+          }
+        }
+      }
+      continue;
+    }
+
+    // 0d. Check Copilot CLI `.jsonl` (`user.message`, `tool.execution_start`)
+    if (rows.some(r => r && (r.type === 'user.message' || r.type === 'assistant.message' || r.type === 'tool.execution_start'))) {
+      const cliEvents = extractCopilotCliEvents(rows, file.name);
+      if (cliEvents.length) {
+        countsBySource.set('GitHub Copilot CLI', (countsBySource.get('GitHub Copilot CLI') || 0) + 1);
+        for (const ev of cliEvents) {
+          if (ev.kind === 'user') {
+            const text = humanText(ev.text || '');
+            if (text) add({ id: ev.id, conversation: ev.conversation, platform: ev.platform, timestamp: ev.timestamp, kind: 'user', text });
+          } else {
+            add({ id: ev.id, conversation: ev.conversation, platform: ev.platform, timestamp: ev.timestamp, kind: ev.kind, text: ev.text, tool: ev.tool });
+          }
+        }
+      }
+      continue;
+    }
 
     const isAntigravity = Boolean(ag) || rows.some(r => typeof r.step_index === 'number' && typeof r.type === 'string' && typeof r.created_at === 'string');
     const isCodex = !isAntigravity && rows.some(r => r.type === 'session_meta' || r.type === 'response_item' || r.type === 'event_msg');

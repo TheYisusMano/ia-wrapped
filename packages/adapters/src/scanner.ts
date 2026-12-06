@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { countCopilotSources } from './copilot.js';
+import { countDeepSeekSources } from './deepseek.js';
 
 export interface DetectedSource {
   id: string;
@@ -112,11 +114,39 @@ export function detectAiSources(homeDir = os.homedir()): DetectedSource[] {
     },
   ];
 
-  return specs.map(s => ({
+  const copilotInfo = countCopilotSources(homeDir);
+  const deepseekInfo = countDeepSeekSources(homeDir);
+  const results = specs.map(s => ({
     id: s.id,
     name: s.name,
     path: s.path,
     exists: fs.existsSync(s.path),
     itemCount: s.count(),
   }));
+
+  results.push(
+    {
+      id: 'vscode-copilot',
+      name: 'GitHub Copilot (VS Code)',
+      path: copilotInfo.vsCodePath,
+      exists: copilotInfo.vsCodeExists,
+      itemCount: copilotInfo.vsCodeCount,
+    },
+    {
+      id: 'copilot-cli',
+      name: 'GitHub Copilot CLI',
+      path: copilotInfo.cliPath,
+      exists: copilotInfo.cliExists,
+      itemCount: copilotInfo.cliCount,
+    },
+    {
+      id: 'deepseek',
+      name: 'DeepSeek',
+      path: deepseekInfo.path,
+      exists: deepseekInfo.exists,
+      itemCount: deepseekInfo.itemCount,
+    }
+  );
+
+  return results;
 }

@@ -20,6 +20,7 @@ import { buildAiCollectorPrompt, parsePastedWrappedJson } from '@/lib/ai-prompt'
 import { extractBrowserJsonlLogs, type BrowserLogFile } from '@/lib/browser-extractor';
 import { buildInteractiveDemoBundle } from '@/lib/demo-bundle';
 import { fetchGitHubWithTokenInBrowser, GITHUB_USERNAME_RE, type GitHubSummary } from '@/lib/github-web';
+import { GITHUB_REPO_URL } from '@/lib/utils';
 
 interface Imported {
   id: string;
@@ -121,7 +122,7 @@ export function RewindFlow() {
     [envName, year, timezone]
   );
 
-  const cliCommand = `git clone https://github.com/Doble-2/ia-wrapped.git\ncd ia-wrapped && npm install\n# En cada equipo (usa el mismo --year y --timezone):\nnpm run wrapped -- --year ${year} --environment "${envName || 'Mi Mac'}" --github --out mac.json\nnpm run wrapped -- --year ${year} --environment "Laptop empresa" --github --out empresa.json`;
+  const cliCommand = `git clone ${GITHUB_REPO_URL}.git\ncd ia-wrapped && npm install\n# En cada equipo (usa el mismo --year y --timezone):\nnpm run wrapped -- --year ${year} --environment "${envName || 'Mi Mac'}" --github --out mac.json\nnpm run wrapped -- --year ${year} --environment "Laptop empresa" --github --deepseek ~/Downloads/conversations.json --out empresa.json`;
 
   useEffect(() => {
     try {
@@ -171,7 +172,7 @@ export function RewindFlow() {
 
   function resetAll() {
     setRevealRequested(false);
-    router.push('/upload');
+    if (pathname !== '/upload') router.push('/upload');
     setImports([]);
     setImportStep('prompt');
     if (pasteInputRef.current) pasteInputRef.current.value = '';
@@ -339,9 +340,17 @@ export function RewindFlow() {
           if (file.size > 25 * 1024 * 1024) throw new Error(`${file.name}: supera 25 MB. Exporta un solo año.`);
           const text = await file.text();
           const parsedJson = JSON.parse(text);
-          const looksLikeGeminiSession =
-            (Array.isArray(parsedJson) || (parsedJson && typeof parsedJson === 'object' && Array.isArray((parsedJson as any).messages) && !(parsedJson as any).pro));
-          if (looksLikeGeminiSession) {
+          const isDeepSeekShape =
+            (Array.isArray(parsedJson) && parsedJson.some(x => x && typeof x === 'object' && 'mapping' in x)) ||
+            (parsedJson && typeof parsedJson === 'object' && !('pro' in parsedJson) && ('mapping' in parsedJson || Array.isArray((parsedJson as any).conversations)));
+          const isCopilotJsonShape =
+            Boolean(parsedJson && typeof parsedJson === 'object' && Array.isArray((parsedJson as any).requests) && !('pro' in parsedJson));
+          const looksLikeNativeSession =
+            isDeepSeekShape ||
+            isCopilotJsonShape ||
+            Array.isArray(parsedJson) ||
+            (parsedJson && typeof parsedJson === 'object' && Array.isArray((parsedJson as any).messages) && !(parsedJson as any).pro);
+          if (looksLikeNativeSession) {
             rawLogs.push({
               name: file.name,
               path: file.webkitRelativePath || file.name,
@@ -768,7 +777,7 @@ export function RewindFlow() {
               >
                 <FileJson size={30} />
                 <h3>Arrastra archivos .json, .jsonl o carpetas</h3>
-                <p>Acepta wrapped_data.json o logs nativos de Claude Code, Codex, Antigravity y Gemini CLI.</p>
+                <p>Acepta wrapped_data.json, exportaciones de DeepSeek (conversations.json) o logs nativos de Copilot, Claude Code, Codex, Antigravity y Gemini CLI.</p>
                 <div className="actions" style={{ margin: '10px 0 0', justifyContent: 'center' }}>
                   <button className="secondary-action" type="button" disabled={loading} onClick={() => input.current?.click()}>
                     <FolderOpen size={16} />
@@ -794,6 +803,8 @@ export function RewindFlow() {
                   <li><strong>Codex:</strong> <code>~/.codex/sessions</code></li>
                   <li><strong>Gemini CLI:</strong> <code>~/.gemini/tmp</code> (carpeta <code>chats</code>)</li>
                   <li><strong>Antigravity:</strong> <code>~/.gemini/antigravity/brain</code> o <code>antigravity-cli/brain</code></li>
+                  <li><strong>GitHub Copilot:</strong> <code>chatSessions/*.json|jsonl</code> en <code>Code/User/workspaceStorage</code> o <code>~/.copilot/session-state</code></li>
+                  <li><strong>DeepSeek Web:</strong> tu exportación oficial <code>conversations.json</code> (o usa <code>--deepseek ruta</code> en la CLI)</li>
                   <li><strong>Cursor / T3 Code:</strong> usa el prompt para tu IA o la CLI (leen SQLite local).</li>
                 </ul>
               </details>

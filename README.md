@@ -71,6 +71,8 @@ Elegimos `gh` antes que OAuth web para que el proyecto se pueda clonar y usar si
 | Antigravity | Brain Desktop / IDE / CLI / ACP | Se prefiere `transcript_full.jsonl`; errores contados una vez por paso. |
 | Cursor | `state.vscdb` (`cursorDiskKV`), solo lectura | Composer/Chat vía CLI o prompt para tu IA; se excluyen registros sin fecha válida. |
 | Gemini CLI | `~/.gemini/tmp/**/chats/session-*.{jsonl,json}` | Soportado en CLI, navegador y prompt para tu IA. |
+| GitHub Copilot | `chatSessions/*.{json,jsonl}` en VS Code + `~/.copilot/session-state` | Soportado en CLI, MCP y navegador (`/upload`); soporta parches incrementales `.jsonl`. |
+| DeepSeek | Exportación oficial `conversations.json` (`~/.deepseek` o `--deepseek`) | Lee nodos `mapping` (`REQUEST`, `THINK`, `RESPONSE`, `SEARCH`) en CLI y navegador (`/upload`). |
 | GitHub | Contributions API vía `gh`, opcional | Captura de la cuenta, no causalidad con IA. |
 
 - Los totales describen **los logs disponibles**, no necesariamente el año completo ni el historial eliminado.
@@ -87,6 +89,7 @@ Elegimos `gh` antes que OAuth web para que el proyecto se pueda clonar y usar si
 ```bash
 npm run build:cli
 node packages/mcp-server/dist/cli.js scan
+node packages/mcp-server/dist/cli.js install --vscode
 node packages/mcp-server/dist/cli.js serve
 ```
 

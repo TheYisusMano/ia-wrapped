@@ -56,6 +56,8 @@ Trabaja en modo de solo lectura salvo para guardar el JSON final. Pregunta si el
 - T3 Code: ~/.t3/userdata/statev2.sqlite en solo lectura. Identifica mensajes del usuario, runs y enlaces con sesiones nativas para no duplicar.
 - Antigravity: ~/.gemini/antigravity*/brain/**/logs/transcript*.jsonl y transcripciones del proveedor T3, si están autorizadas. Prefiere transcripciones completas.
 - Gemini CLI: ~/.gemini/tmp/**/chats/session-*.{jsonl,json}.
+- GitHub Copilot (VS Code y CLI): workspaceStorage/*/chatSessions/*.{json,jsonl}, emptyWindowChatSessions/*.{json,jsonl} y ~/.copilot/session-state/**.
+- DeepSeek Web: exportación conversations.json (en ~/.deepseek/ o ruta autorizada por el usuario).
 - Cursor: state.vscdb en globalStorage, tabla cursorDiskKV en solo lectura. Usa mensajes con fecha válida.
 - Otros asistentes: solo exportaciones o ubicaciones conocidas y autorizadas.
 - Git: lee metadatos de commits en repositorios aprobados. Separa autores, commits y contribuciones de GitHub. No leas ni exportes código privado.
