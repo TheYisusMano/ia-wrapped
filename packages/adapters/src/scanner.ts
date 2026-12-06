@@ -47,9 +47,19 @@ export function findT3AcpBase(homeDir = os.homedir()): string | null {
   return null;
 }
 
+export function findCursorDbPaths(homeDir = os.homedir()): string[] {
+  const candidates = [
+    path.join(homeDir, 'Library', 'Application Support', 'Cursor', 'User', 'globalStorage', 'state.vscdb'),
+    path.join(homeDir, '.config', 'Cursor', 'User', 'globalStorage', 'state.vscdb'),
+    path.join(homeDir, 'AppData', 'Roaming', 'Cursor', 'User', 'globalStorage', 'state.vscdb'),
+  ];
+  return candidates.filter(p => fs.existsSync(p));
+}
+
 export function detectAiSources(homeDir = os.homedir()): DetectedSource[] {
   const acpBase = findT3AcpBase(homeDir);
   const t3Sqlite = path.join(homeDir, '.t3', 'userdata', 'statev2.sqlite');
+  const cursorDbs = findCursorDbPaths(homeDir);
 
   const specs = [
     {
@@ -92,7 +102,13 @@ export function detectAiSources(homeDir = os.homedir()): DetectedSource[] {
       id: 'gemini-cli',
       name: 'Gemini CLI',
       path: path.join(homeDir, '.gemini', 'tmp'),
-      count: () => countFilesRecursive(path.join(homeDir, '.gemini', 'tmp'), '.json'),
+      count: () => countFilesRecursive(path.join(homeDir, '.gemini', 'tmp'), '.jsonl') + countFilesRecursive(path.join(homeDir, '.gemini', 'tmp'), '.json'),
+    },
+    {
+      id: 'cursor',
+      name: 'Cursor',
+      path: cursorDbs[0] || path.join(homeDir, 'Library', 'Application Support', 'Cursor', 'User', 'globalStorage', 'state.vscdb'),
+      count: () => cursorDbs.length,
     },
   ];
 

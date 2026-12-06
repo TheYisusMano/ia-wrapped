@@ -43,7 +43,7 @@ export function computeArchetype(payload: WrappedPayload): string {
   if (nightPct >= 55 || peakHour >= 20 || peakHour < 5) {
     return /solana|web3|defi|blockchain/i.test(topTopic)
       ? 'Arquitecto Nocturno Full-Stack & Web3'
-      : 'Builder Nocturno Multi-Agente';
+      : 'Builder Nocturno';
   }
   if (subPerRoot >= 2) {
     return /backend|sql|fullstack|api/i.test(topTopic)
@@ -51,7 +51,7 @@ export function computeArchetype(payload: WrappedPayload): string {
       : 'Director de Enjambres IA';
   }
   if (chaosEvents >= 100) {
-    return 'Domador de 429s y Pruebas E2E';
+    return 'Persistencia en modo debug';
   }
   return 'Ingeniero AI-First';
 }
@@ -111,15 +111,15 @@ export interface PercentileBreakdown {
 }
 
 function topPercentile(value: number, population: number[]): number {
-  if (population.length <= 1) return 1;
+  if (population.length < 20) return 0;
   const beatOrEqual = population.filter(v => v <= value).length;
   const pctFromTop = Math.max(1, Math.min(99, Math.round(100 - ((beatOrEqual - 1) / population.length) * 100)));
   return pctFromTop;
 }
 
 export function computePercentiles(target: SubmissionSummary, all: SubmissionSummary[]): PercentileBreakdown {
-  const pool = all.filter(s => s.includeInLeaderboard);
-  const sample = pool.length ? pool : [target];
+  const pool = all.filter(s => s.includeInLeaderboard && !s.isDemo && s.year === target.year);
+  const sample = [...new Map(pool.map(s => [s.sourceHash, s])).values()];
   return {
     autonomyTopPct: topPercentile(target.stats.autonomyRatio, sample.map(s => s.stats.autonomyRatio)),
     promptsTopPct: topPercentile(target.stats.prompts, sample.map(s => s.stats.prompts)),

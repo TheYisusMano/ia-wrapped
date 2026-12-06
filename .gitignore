@@ -8,3 +8,9 @@ apps/web/.data/
 *.tsbuildinfo
 next-env.d.ts
 *.log
+
+# Personal exports and browser test artifacts
+output/
+wrapped*.json
+playwright-report/
+test-results/

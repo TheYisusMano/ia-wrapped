@@ -107,3 +107,23 @@ test('derivePromptInvestigation classifies worst, funniest, impatient and weirde
   assert.equal(inv.funniest?.label, 'MODO PROFE');
   assert.ok(inv.suspects.length >= 4);
 });
+
+test('Rewind validates collection concepts and keeps imported roast text local', async () => {
+  const { rewindCatalogIds } = await import('../index.js');
+  assert.equal(new Set(rewindCatalogIds).size, 50);
+  const base = normalizeWrappedInput(sampleLegacy);
+  const payload = normalizeWrappedInput({ ...base, editorial: {
+    recommendedStories: ['imported-bug'],
+    stories: [
+      { id: 'bug', type: 'moment', catalogId: 'toxic-bug', layout: 'terminal', theme: 'lime',
+        title: 'El bug volvió', body: 'Dos intentos registrados.', confidence: 'observed',
+        roast: { friendly: 'El bug volvió. https://internal.example/local' } },
+      { id: 'invalid', title: 'Sin contrato' },
+    ],
+  } });
+  const local = sanitizePayload(payload, true, true);
+  assert.equal(local.editorial?.stories?.length, 1);
+  assert.equal(local.editorial?.stories?.[0]?.roast?.friendly, 'El bug volvió. [ENLACE OMITIDO]');
+  assert.equal(local.editorial?.stories?.[0]?.shareable, false);
+  assert.equal(sanitizePayload(payload, true).editorial, undefined);
+});

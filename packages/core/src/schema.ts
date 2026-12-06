@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { rewindCatalogIds } from './rewind-catalog.js';
 
 export const DateRangeSchema = z.object({
   firstDate: z.string(),
@@ -84,7 +85,7 @@ export const LinguisticSchema = z.object({
   politePct: z.number().nonnegative().default(0),
   questionCount: z.number().int().nonnegative().default(0),
   questionPct: z.number().nonnegative().default(0),
-  starterPhrases: z.record(z.number().int().nonnegative()).default({}),
+  starterPhrases: z.record(z.string(), z.number().int().nonnegative()).default({}),
   topWords: z.array(z.tuple([z.string(), z.number().int().nonnegative()])).default([]),
   longestPrompt: z
     .object({
@@ -116,8 +117,8 @@ export const LinguisticSchema = z.object({
 export const ProMetricsSchema = z.object({
   dateRange: DateRangeSchema,
   totals: TotalsSchema,
-  platforms: z.record(PlatformStatSchema).default({}),
-  t3Models: z.record(ModelStatSchema).default({}),
+  platforms: z.record(z.string(), PlatformStatSchema).default({}),
+  t3Models: z.record(z.string(), ModelStatSchema).default({}),
   hourlyPrompts: z.array(z.number().int().nonnegative()).length(24),
   hourlySteps: z.array(z.number().int().nonnegative()).length(24).optional(),
   dowPrompts: z.array(z.number().int().nonnegative()).length(7),
@@ -133,7 +134,7 @@ export const ProMetricsSchema = z.object({
   monthlySummary: z.array(MonthlySummarySchema).default([]),
   topConversationsBySteps: z.array(TopConvSchema).default([]),
   topTools: z.array(z.tuple([z.string(), z.number().int().nonnegative()])).default([]),
-  toolCategories: z.record(z.number().int().nonnegative()).default({}),
+  toolCategories: z.record(z.string(), z.number().int().nonnegative()).default({}),
   topicBuckets: z.array(TopicBucketSchema).default([]),
   linguistic: LinguisticSchema.default({
     politeCount: 0,
@@ -234,11 +235,77 @@ export const ChaosMetricsSchema = z.object({
   promptInvestigation: PromptInvestigationSchema.optional(),
 });
 
+export const IndexedEventSchema = z.object({
+  id: z.string().regex(/^[a-f0-9]{32}$/), session: z.string().regex(/^[a-f0-9]{32}$/),
+  source: z.string().max(100), day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  hour: z.number().int().min(0).max(23), kind: z.enum(['user','assistant','tool','error']),
+  words: z.number().int().nonnegative(), child: z.boolean(), tool: z.string().max(100).optional(),
+  phrase: z.enum(['sigue','dale','ok','gracias','no funciona','otra vez','hazlo','continúa']).optional(),
+});
+export const IndexedRunSchema = z.object({ id: z.string().regex(/^[a-f0-9]{32}$/), model: z.string().max(100), status: z.string().max(30), durationMs: z.number().nonnegative() });
+export const GitHubSummarySchema = z.object({
+  login: z.string().max(100), year: z.number().int(), fetchedAt: z.string(),
+  mode: z.enum(['full', 'public']).optional(),
+  totalContributions: z.number().int().nonnegative(), commits: z.number().int().nonnegative(),
+  pullRequests: z.number().int().nonnegative(), issues: z.number().int().nonnegative(), reviews: z.number().int().nonnegative(),
+  activeDays: z.number().int().nonnegative(), restrictedContributions: z.number().int().nonnegative(),
+  activeDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(366).optional(),
+});
+
+const EditorialMomentSchema = z.object({
+  title: z.string().trim().min(1).max(80),
+  summary: z.string().trim().min(1).max(180),
+});
+
+const RewindStorySchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]{1,40}$/),
+  type: z.enum(['identity', 'habit', 'moment', 'achievement', 'reflection']),
+  catalogId: z.enum(rewindCatalogIds).optional().catch(undefined),
+  roast: z.object({
+    friendly: z.string().trim().min(1).max(180).optional().catch(undefined),
+    spicy: z.string().trim().min(1).max(180).optional().catch(undefined),
+    savage: z.string().trim().min(1).max(180).optional().catch(undefined),
+  }).optional().catch(undefined),
+  layout: z.enum(['poster', 'terminal', 'quote', 'badge']),
+  theme: z.enum(['lime', 'lavender', 'orange', 'blue', 'pink', 'ink']),
+  title: z.string().trim().min(1).max(80),
+  body: z.string().trim().min(1).max(240),
+  caption: z.string().trim().min(1).max(240).optional().catch(undefined),
+  evidenceConfidence: z.enum(['verified', 'estimated', 'partial', 'interpretation']).optional().catch(undefined),
+  confidence: z.enum(['observed', 'interpretation']),
+  score: z.number().int().min(0).max(100).default(50),
+  shareable: z.boolean().default(false),
+});
+
+const EditorialSchema = z.object({
+  closing: EditorialMomentSchema.extend({ summary: z.string().trim().min(1).max(240) }).optional().catch(undefined),
+  stories: z.array(RewindStorySchema.optional().catch(undefined)).max(50).optional().catch(undefined),
+  recommendedStories: z.array(z.union([z.enum(['worst', 'best', 'funniest', 'prompts', 'hora', 'racha', 'mes', 'asistente', 'caos', 'github']), z.string().regex(/^imported-[a-z0-9-]{1,40}$/)])).max(10).optional().catch(undefined),
+  worst: EditorialMomentSchema.optional().catch(undefined),
+  best: EditorialMomentSchema.optional().catch(undefined),
+  funniest: EditorialMomentSchema.optional().catch(undefined),
+});
+
 export const WrappedPayloadSchema = z.object({
   schemaVersion: z.literal('1.0').default('1.0'),
   generatedAt: z.string(),
   timezone: z.string().default('America/Caracas (UTC-4)'),
   hostUser: z.string().default('dev'),
+  environment: z.object({ id: z.string().max(64), label: z.string().min(1).max(40) }).optional(),
+  environments: z.array(z.object({ id: z.string(), label: z.string(), generatedAt: z.string() })).optional(),
+  eventIndex: z.array(IndexedEventSchema).max(200000).optional(),
+  runIndex: z.array(IndexedRunSchema).max(100000).optional(),
+  github: GitHubSummarySchema.optional(),
+  githubAccounts: z.array(GitHubSummarySchema).max(10).optional(),
+  coverage: z.object({
+    year: z.number().int(),
+    sources: z.array(z.object({ name: z.string(), status: z.enum(['included', 'missing', 'unsupported', 'error']), files: z.number(), note: z.string() })),
+    warnings: z.array(z.string()),
+    excludedRecords: z.number().int().nonnegative(),
+    method: z.string(),
+    includesText: z.boolean().default(false),
+  }).optional(),
+  editorial: EditorialSchema.optional().catch(undefined),
   pro: ProMetricsSchema,
   chaos: ChaosMetricsSchema.optional(),
 });
@@ -251,8 +318,8 @@ export const SubmissionCreateSchema = z.object({
     .max(40)
     .regex(/^[a-zA-Z0-9._-]+$/, 'El handle solo puede tener letras, números, . _ -'),
   machineLabel: z.string().trim().min(1).max(40).default('Mi PC'),
-  anonymousMode: z.boolean().default(false),
-  includeInLeaderboard: z.boolean().default(true),
+  anonymousMode: z.boolean().default(true),
+  includeInLeaderboard: z.boolean().default(false),
   verifiedMcp: z.boolean().default(false),
   isDemo: z.boolean().default(false),
   payload: z.unknown(),

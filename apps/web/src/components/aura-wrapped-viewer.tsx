@@ -1,496 +1,207 @@
 'use client';
-
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { domToPng } from 'modern-screenshot';
-import { Check, Copy, Download, FileWarning, Flame, Sparkles, Trophy, Users } from 'lucide-react';
-import type { PercentileBreakdown, SubmissionSummary } from '@ai-wrapped/core';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { fmt, fmtK } from '@/lib/utils';
+import { ArrowUpRight, Check, Copy, Download, FileJson, Film, Loader2, LockKeyhole, ShieldCheck } from 'lucide-react';
+import { computeArchetype, computeNightPct, computePeakHour, type PercentileBreakdown, type SubmissionSummary } from '@ai-wrapped/core';
+import { getChapters, monthLabel, WrappedChapters } from './wrapped-chapters';
+import { buildStories, storyArt, storyTheme, WrappedStories, type WrappedStory } from './wrapped-stories';
+import { RewindArt } from './rewind-art';
+import { GITHUB_REPO_URL } from '@/lib/utils';
 
-function MiniAuraPrismLogo() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" aria-hidden="true">
-      <circle cx="12" cy="12" r="10.5" fill="#1b1a28" stroke="#c5c4ff" strokeWidth="1.6" />
-      <path d="M12 5.2 15.2 12 12 18.8 8.8 12Z" fill="#8fd65b" />
-      <circle cx="12" cy="12" r="2.1" fill="#121218" />
-    </svg>
-  );
-}
+const formats = {
+  x: { width: 600, height: 315, scale: 2, caption: '1200 × 630 · X / LinkedIn' },
+  story: { width: 360, height: 640, scale: 3, caption: '1080 × 1920 · Stories' },
+  post: { width: 360, height: 450, scale: 3, caption: '1080 × 1350 · Post' },
+  square: { width: 360, height: 360, scale: 3, caption: '1080 × 1080 · Cuadrado' },
+} as const;
 
-function CardFooter({ label }: { label: string }) {
-  return (
-    <div className="relative z-10 flex items-center justify-between border-t border-white/10 pt-2">
-      <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold text-[#f4f4f8]">
-        <MiniAuraPrismLogo />
-        <span>AI Wrapped</span>
-      </span>
-      <span className="font-mono text-[8.5px] font-extrabold tracking-wider text-[#c2c1d6]">{label}</span>
-    </div>
-  );
-}
-
-export function AuraWrappedViewer({
-  submission,
-  percentiles,
-}: {
-  submission: SubmissionSummary;
-  percentiles: PercentileBreakdown;
-}) {
-  const spreadRef = useRef<HTMLDivElement>(null);
-  const cardRefs = useRef<Array<HTMLDivElement | null>>([]);
-  const [downloading, setDownloading] = useState<string | null>(null);
+const number = (n: number) => n.toLocaleString('es-ES');
+export function AuraWrappedViewer({ submission, percentiles, local = false, premiere = false }: { submission: SubmissionSummary; percentiles?: PercentileBreakdown; local?: boolean; premiere?: boolean }) {
+  const { payload } = submission;
+  const { totals: t, dateRange: range } = payload.pro;
+  const year = payload.coverage?.year || submission.year;
+  const [format, setFormat] = useState<keyof typeof formats>('x');
+  const hasPrompts = t.humanPrompts > 0;
+  const githubOnly = Boolean(payload.github && !hasPrompts);
+  const [mood, setMood] = useState<'pro' | 'chaos' | 'github' | 'month' | 'highlight'>(githubOnly ? 'github' : 'pro');
+  const chapters = useMemo(() => getChapters(payload, year), [payload, year]);
+  const stories = useMemo(() => buildStories(payload, chapters, local), [payload, chapters, local]);
+  const [selectedStory, setSelectedStory] = useState<WrappedStory>();
+  const highlight = mood === 'highlight' ? selectedStory : undefined;
+  const showStudio = hasPrompts || githubOnly || Boolean(highlight);
+  const [shareMonth, setShareMonth] = useState('');
+  const chapter = mood === 'month' ? chapters.find(row => row.month === shareMonth) : undefined;
+  const [alias, setAlias] = useState(submission.anonymousMode ? 'builder' : submission.handle);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [showAlias, setShowAlias] = useState(true);
+  const [hiddenMetrics, setHiddenMetrics] = useState<string[]>([]);
+  const [prepared, setPrepared] = useState<{ data: string; key: string; file?: File }>();
   const [copied, setCopied] = useState(false);
-  const [hoveredHour, setHoveredHour] = useState<string | null>(null);
-
-  const { payload, stats } = submission;
-  const { pro, chaos } = payload;
-  const t = pro.totals;
-
-  async function downloadPng(node: HTMLElement | null, filename: string, key: string) {
-    if (!node) return;
-    setDownloading(key);
-    try {
-      const url = await domToPng(node, { backgroundColor: '#0a0a0e', scale: 3 });
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      a.click();
-    } finally {
-      setDownloading(null);
+  const node = useRef<HTMLDivElement>(null), frame = useRef<HTMLDivElement>(null);
+  const [available, setAvailable] = useState(600);
+  useEffect(() => { if (!frame.current) return; const observer = new ResizeObserver(entries => setAvailable(entries[0].contentRect.width)); observer.observe(frame.current); return () => observer.disconnect(); }, [showStudio]);
+  const { width, height, scale: exportScale, caption } = formats[format];
+  const exportKey = JSON.stringify([format, mood, showAlias, alias, highlight?.id, highlight?.detail, shareMonth, hiddenMetrics]);
+  const scale = Math.min(1, available / width);
+  const peak = computePeakHour(payload.pro.hourlyPrompts);
+  const night = computeNightPct(payload.pro.hourlyPrompts);
+  const catchphrase = payload.chaos?.catchphrases[0];
+  const archetype = computeArchetype(payload);
+  const isPublicGitHub = payload.github?.mode === 'public';
+  const title = highlight?.title ?? (chapter ? `Mi capítulo de ${monthLabel(chapter.month)}.` : mood === 'github' ? (isPublicGitHub ? 'También dejaste huella.' : 'También hubo commits.') : mood === 'chaos' ? catchphrase ? `«${catchphrase.label}» y seguimos.` : 'Compilar. Fallar. Repetir.' : night >= 55 ? 'Un prompt más. Y cierro.' : 'Del prompt al commit.');
+  const plural = (n: number, singular: string, pluralWord: string) => `${number(n)} ${n === 1 ? singular : pluralWord}`;
+  const text =
+    highlight
+      ? `${highlight.caption ?? `${highlight.title} ${highlight.editorial ? highlight.detail : `${highlight.value} · ${highlight.unit}.`}`} ¿Cómo fue tu año con IA? #AIWrapped`
+      : chapter
+      ? `En ${monthLabel(chapter.month)} hice ${plural(chapter.prompts ?? 0, 'prompt', 'prompts')} en ${plural(chapter.activeDays, 'día activo', 'días activos')}. ¿Cuál fue tu mes más intenso? #AIWrapped`
+      : mood === 'github' && payload.github
+      ? `Mi GitHub Wrapped ${year}: ${plural(payload.github.totalContributions, 'contribución', 'contribuciones')} en ${plural(payload.github.activeDays, 'día activo', 'días activos')}. ¿Cómo fue el tuyo? #AIWrapped`
+      : `Mi AI Wrapped ${year}: ${plural(t.humanPrompts, 'prompt', 'prompts')}, ${plural(range.totalActiveDays, 'día activo', 'días activos')} y una racha de ${plural(range.maxStreak, 'día', 'días')}. ${mood === 'chaos' && catchphrase ? `Mi frase: «${catchphrase.label}». ` : ''}¿Cómo fue el tuyo? #AIWrapped`;
+  const shareUrl = !local && !submission.isDemo && typeof window !== 'undefined' && !['localhost','127.0.0.1','::1'].includes(window.location.hostname) ? window.location.href : GITHUB_REPO_URL;
+  function downloadPng(data: string, filename: string) {
+    const link = document.createElement('a');
+    link.download = filename;
+    link.href = data;
+    link.click();
+  }
+  const filename = `ai-wrapped-${year}-${format}-${mood}.png`;
+  async function download(share = false) {
+    if (share && prepared?.key === exportKey && prepared.file && navigator.canShare?.({ files: [prepared.file] })) {
+      try {
+        await navigator.share({ files: [prepared.file], title });
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        downloadPng(prepared.data, filename);
+        setMessage('PNG descargado. Adjunta la imagen a tu publicación.');
+      }
+      return;
     }
+    if (!node.current || busy) return;
+    setBusy(true); setMessage('');
+    try {
+      await document.fonts.ready;
+      const data = await domToPng(node.current, { scale: exportScale, width, height, backgroundColor: '#141810', style: { transform: 'none' } });
+      if (share) {
+        const blob = await (await fetch(data)).blob();
+        const file = new File([blob], filename, { type: 'image/png' });
+        if (navigator.canShare?.({ files: [file] })) {
+          setPrepared({ data, file, key: exportKey });
+          setMessage('Imagen lista. Pulsa Compartir PNG para elegir una aplicación.');
+          return;
+        }
+      }
+      downloadPng(data, filename);
+      setMessage('PNG descargado. Adjunta la imagen a tu publicación.');
+    } catch { setMessage('No se pudo generar el PNG. Inténtalo de nuevo con esta pestaña abierta.'); }
+    finally { setBusy(false); }
   }
-
-  function handleCopyLink() {
-    navigator.clipboard?.writeText(window.location.href).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+  async function copy() {
+    try { await navigator.clipboard.writeText(`${text}\n${shareUrl}`); setCopied(true); setMessage('Texto copiado. Pégalo junto a tu tarjeta.'); }
+    catch { setMessage('No se pudo acceder al portapapeles. Puedes seleccionar el texto de abajo.'); }
   }
-
-  const maxHourVal = Math.max(...pro.hourlyPrompts, 1);
-
-  return (
-    <div className="flex flex-col gap-6">
-      {/* Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#c5c4ff]/20 bg-[#141419] p-4 sm:p-5">
-        <div className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="lavender">@{submission.handle}</Badge>
-            <Badge variant="outline">{submission.machineLabel}</Badge>
-            {submission.verifiedMcp && <Badge variant="mint">MCP Verificado</Badge>}
-            {submission.anonymousMode && <Badge variant="amber">Modo Anónimo</Badge>}
-            {submission.isDemo && <Badge variant="coral">Benchmark Demo</Badge>}
-          </div>
-          <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">{submission.archetype}</h1>
-          <p className="text-xs font-medium text-[#c2c1d6]">
-            {pro.dateRange.firstDate} → {pro.dateRange.lastDate} · {pro.dateRange.totalActiveDays} días activos · Racha máx{' '}
-            {pro.dateRange.maxStreak}d
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="wrapped"
-            size="sm"
-            disabled={downloading === 'spread'}
-            onClick={() => downloadPng(spreadRef.current, `${submission.slug}-4cards.png`, 'spread')}
-          >
-            <Download />
-            <span>{downloading === 'spread' ? 'Renderizando PNG...' : 'Descargar 4-Cards PNG'}</span>
-          </Button>
-          <Button variant="aura" size="sm" onClick={handleCopyLink}>
-            {copied ? <Check className="text-[#8fd65b]" /> : <Copy />}
-            <span>{copied ? 'Link copiado' : 'Compartir link'}</span>
-          </Button>
-          <Button asChild variant="secondary" size="sm">
-            <Link href={`/party?a=${submission.slug}`}>
-              <Users />
-              <span>Comparar</span>
-            </Link>
-          </Button>
-          <Button asChild variant="chaos" size="sm">
-            <Link href={`/investigate?slug=${submission.slug}`}>
-              <FileWarning />
-              <span>Peor Prompt</span>
-            </Link>
-          </Button>
-        </div>
+  function downloadData() {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+    const a = document.createElement('a'); a.href = url; a.download = `wrapped-${year}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  const githubAccounts = payload.githubAccounts?.length ? payload.githubAccounts : payload.github ? [payload.github] : [];
+  function shareChapter(month: string) {
+    setShareMonth(month);
+    setMood('month');
+    setMessage('');
+    frame.current?.closest('section')?.focus({ preventScroll: true });
+    frame.current?.closest('section')?.scrollIntoView({ block: 'start' });
+  }
+  function shareStory(story: WrappedStory) {
+    setSelectedStory(story);
+    setMood('highlight');
+    setFormat('story');
+    setMessage('');
+    requestAnimationFrame(() => {
+      const preview = frame.current?.closest('section');
+      preview?.focus({ preventScroll: true });
+      preview?.scrollIntoView({ block: 'start' });
+    });
+  }
+  const mainMetrics = highlight
+    ? highlight.value ? [[highlight.value, highlight.unit]] : []
+    : chapter
+    ? [[number(chapter.prompts ?? 0), 'prompts'], [number(chapter.activeDays), 'días activos'], [number(chapter.toolCalls), 'llamadas a herramientas']]
+    : mood === 'github' && payload.github
+    ? (isPublicGitHub
+      ? [[number(payload.github.totalContributions), githubAccounts.length > 1 ? 'contribuciones · total' : 'contribuciones públicas'], [`${payload.github.activeDays} ${payload.github.activeDays === 1 ? 'día' : 'días'}`, 'días activos · GitHub'], [githubAccounts.length > 1 ? `${githubAccounts.length} cuentas` : `@${payload.github.login}`, githubAccounts.length > 1 ? payload.github.login : 'perfil público'], [String(payload.github.year), 'calendario GitHub']]
+      : [[number(payload.github.commits), 'commits · GitHub'], [number(payload.github.pullRequests), 'pull requests'], [number(payload.github.reviews), 'reviews'], [`${payload.github.activeDays} ${payload.github.activeDays === 1 ? 'día' : 'días'}`, 'actividad en GitHub']])
+    : mood === 'pro'
+      ? [[number(t.humanPrompts), 'prompts humanos'], [number(t.toolCalls), 'llamadas a herramientas'], [`${range.maxStreak} ${range.maxStreak === 1 ? 'día' : 'días'}`, 'mejor racha'], [`${String(peak).padStart(2, '0')}:00`, 'hora pico']]
+      : [[number(t.errorSteps + t.statusErrorSteps), 'errores en logs'], t.t3Runs > 0 || (payload.chaos?.scopeSummary.t3FailedRuns || 0) > 0 ? [String(payload.chaos?.scopeSummary.t3FailedRuns || 0), 'runs fallidos · T3'] : [number(t.toolCalls), 'llamadas a herramientas'], [catchphrase ? `${catchphrase.count}×` : '—', catchphrase ? `«${catchphrase.label}»` : 'sin frase recurrente'], [`${night}%`, 'prompts de 18 a 06 h']];
+  const visibleMetrics = mainMetrics.filter(([, label]) => !hiddenMetrics.includes(label));
+  return <div className={premiere ? 'wrapped-view rewind-premiere-view' : 'wrapped-view'}>
+    {premiere ? (
+      <div className="rewind-topbar">
+        <span className="premiere-edition"><Film size={14} aria-hidden="true" /> AI WRAPPED · {year}</span>
+        <span className="premiere-privacy">{submission.isDemo ? 'Demo · Datos ficticios' : <><LockKeyhole size={13} aria-hidden="true" /> Privado · Solo en esta sesión</>}</span>
+        <Link className="text-action" href="/upload">Editar fuentes <ArrowUpRight size={15} aria-hidden="true" /></Link>
       </div>
-
-      {/* Global Percentiles Strip */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        {[
-          { label: 'Autonomía IA', pct: `Top ${percentiles.autonomyTopPct}%`, sub: `${stats.autonomyRatio} pasos/prompt` },
-          { label: 'Nocturnidad', pct: `Top ${percentiles.nightTopPct}%`, sub: `${stats.nightPct}% tras 18:00` },
-          { label: 'Ratio IA / Tú', pct: `Top ${percentiles.ratioTopPct}%`, sub: `${stats.aiHumanRatio}x palabras` },
-          { label: 'Superviviente Caos', pct: `Top ${percentiles.chaosTopPct}%`, sub: `${stats.chaosEvents} eventos` },
-        ].map(item => (
-          <div
-            key={item.label}
-            className="rounded-xl border border-[#c5c4ff]/18 bg-[#16161c] p-3.5"
-          >
-            <div className="flex items-center justify-between text-[11px] font-bold text-[#c2c1d6]">
-              <span>{item.label}</span>
-              <Trophy className="size-3.5 text-[#8fd65b]" />
-            </div>
-            <div className="mt-1 text-xl font-black tracking-tight text-[#c5c4ff]">{item.pct}</div>
-            <div className="font-mono text-[10px] text-[#8fd65b]">{item.sub}</div>
+    ) : (
+    <div className="page-heading"><p className="eyebrow">{submission.isDemo ? 'EJEMPLO · DATOS SINTÉTICOS' : local ? 'TU WRAPPED · PRIVADO EN ESTA PESTAÑA' : 'WRAPPED COMPARTIDO · DATOS DECLARADOS'}</p><h1>Tu año tiene personalidad.</h1><p>{hasPrompts ? 'Elige tu lado Pro o Caos, descarga la tarjeta y deja que tu grupo saque sus conclusiones.' : 'Explora lo que tus fuentes pudieron contar de este año.'}</p></div>)}
+    {!payload.coverage && <p className="notice">{submission.isDemo ? 'Esta demo muestra el diseño con datos ficticios. No representa a una persona real.' : 'JSON antiguo: no incluye cobertura por fuente ni método de deduplicación. Sus cifras pueden ser parciales. Vuelve a generar el archivo con la CLI actual.'}</p>}
+    <WrappedStories
+      collection={stories}
+      showStudio={showStudio}
+      guided={premiere}
+      alias={alias}
+      isDemo={submission.isDemo}
+      local={local}
+      onShare={premiere ? undefined : shareStory}
+    />
+    {premiere ? (
+      <div className="rewind-compact-footer">
+        <details className="disclosure">
+          <summary>Cobertura, privacidad y JSON</summary>
+          <p>{payload.coverage?.method || 'El archivo no declara su método. No podemos comprobar la integridad del historial.'}</p>
+          {payload.coverage && (
+            <ul className="coverage-list">
+              {payload.coverage.sources.map(s => (
+                <li key={s.name}>
+                  <strong>{s.name} <span className={`source-status ${s.status}`}>{({included:'incluida',missing:'sin registros',unsupported:'sin soporte',error:'parcial / error'})[s.status]}</span></strong>
+                  {s.files} archivos · {s.note}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="actions">
+            <button className="text-action" onClick={downloadData}><FileJson size={16}/> Guardar JSON</button>
+            <Link className="text-action" href="/upload">Crear otro Wrapped <ArrowUpRight size={15}/></Link>
           </div>
-        ))}
+        </details>
       </div>
-
-      {/* 4-Card 9:16 Spotify for Artists Showcase Spread */}
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-black tracking-tight text-white">Tarjetas 9:16 listas para Stories</h2>
-          <span className="font-mono text-[11px] text-[#c2c1d6]">Haz clic en ↓ de cada tarjeta para exportarla sola</span>
-        </div>
-
-        <div ref={spreadRef} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {/* Card 1: Thermal Globe + Top Projects */}
-          <div className="flex flex-col gap-2">
-            <div
-              ref={el => { cardRefs.current[0] = el; }}
-              className="aura-card-bg relative flex h-[430px] flex-col justify-between overflow-hidden rounded-2xl border border-[#c5c4ff]/20 p-3.5 shadow-xl"
-            >
-              <svg className="pointer-events-none absolute inset-x-0 top-0 h-36 w-full" viewBox="0 0 260 140" preserveAspectRatio="xMidYMax slice">
-                <defs>
-                  <radialGradient id="u-g1" cx="45%" cy="40%" r="60%">
-                    <stop offset="0%" stopColor="#f3b54a" />
-                    <stop offset="45%" stopColor="#8fd65b" />
-                    <stop offset="80%" stopColor="#4fd1c5" />
-                    <stop offset="100%" stopColor="#3b2d98" stopOpacity="0" />
-                  </radialGradient>
-                  <filter id="u-b1"><feGaussianBlur stdDeviation="5" /></filter>
-                </defs>
-                <circle cx="130" cy="12" r="118" fill="#14141b" stroke="#a7a4ff" strokeOpacity="0.3" strokeWidth="2" />
-                <g filter="url(#u-b1)">
-                  <ellipse cx="78" cy="48" rx="68" ry="44" fill="url(#u-g1)" opacity="0.9" />
-                  <ellipse cx="182" cy="76" rx="58" ry="38" fill="url(#u-g1)" opacity="0.85" />
-                </g>
-              </svg>
-              <div className="relative z-10 flex justify-center">
-                <span className="rounded border border-white/45 bg-[#141419]/60 px-2 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-widest">
-                  {submission.handle}
-                </span>
-              </div>
-              <div className="relative z-10 mt-14 flex flex-1 flex-col justify-end pb-3 text-center">
-                <div className="mb-1.5 text-xs font-bold text-white">Top proyectos</div>
-                <div className="divide-y divide-dotted divide-white/25">
-                  {pro.topConversationsBySteps.slice(0, 3).map(c => (
-                    <div key={c.id} className="py-2">
-                      <div className="truncate text-xs font-extrabold text-white">{c.displayTitle || c.title}</div>
-                      <div className="text-[10px] text-[#c2c1d6]">{fmt(c.stepCount)} pasos · {c.platform}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <CardFooter label="MODO PRO" />
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={downloading === 'c0'}
-              onClick={() => downloadPng(cardRefs.current[0], `${submission.slug}-proyectos.png`, 'c0')}
-            >
-              <Download />
-              <span>Descargar Card #1</span>
-            </Button>
-          </div>
-
-          {/* Card 2: Waves + Medallion + 2x2 Lavender KPIs */}
-          <div className="flex flex-col gap-2">
-            <div
-              ref={el => { cardRefs.current[1] = el; }}
-              className="aura-card-bg relative flex h-[430px] flex-col justify-between overflow-hidden rounded-2xl border border-[#c5c4ff]/20 p-3.5 shadow-xl"
-            >
-              <svg className="pointer-events-none absolute inset-x-0 top-0 h-48 w-full" viewBox="0 0 260 190" preserveAspectRatio="xMidYMin slice">
-                <defs>
-                  <linearGradient id="u-w1" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#3b2d98" />
-                    <stop offset="35%" stopColor="#4fd1c5" />
-                    <stop offset="65%" stopColor="#8fd65b" />
-                    <stop offset="100%" stopColor="#b8b6ff" />
-                  </linearGradient>
-                  <filter id="u-wb"><feGaussianBlur stdDeviation="4" /></filter>
-                </defs>
-                <g filter="url(#u-wb)" opacity="0.88">
-                  <path d="M-20,30 C40,-10 100,85 165,25 C215,-18 265,35 280,10 L280,85 C235,110 195,55 140,95 C85,135 25,75 -20,105 Z" fill="url(#u-w1)" opacity="0.55" />
-                  <path d="M-20,75 C35,45 95,135 160,80 C215,35 250,95 280,65 L280,140 C225,155 185,105 130,145 C75,180 20,120 -20,145 Z" fill="url(#u-w1)" opacity="0.45" />
-                </g>
-              </svg>
-              <div className="relative z-10 mt-8 flex justify-center">
-                <div className="flex h-24 w-24 items-center justify-center rounded-full border-2 border-[#c5c4ff]/55 bg-[radial-gradient(circle_at_35%_30%,#2a2842,#15151b_72%)] shadow-[0_0_28px_rgba(197,196,255,0.28)]">
-                  <span className="text-4xl font-black tracking-tighter text-[#c5c4ff]">26</span>
-                </div>
-              </div>
-              <div className="relative z-10 flex flex-1 flex-col justify-end gap-3 pb-2 text-center">
-                <div className="text-[11px] font-extrabold uppercase tracking-widest text-white">TU AÑO EN IA</div>
-                <div className="grid grid-cols-2 gap-x-2 gap-y-3">
-                  <div>
-                    <div className="text-2xl font-black leading-none tracking-tight text-[#c5c4ff]">{fmt(t.humanPrompts)}</div>
-                    <div className="mt-1 text-[10px] font-bold text-white">Prompts</div>
-                  </div>
-                  <div>
-                    <div className="text-2xl font-black leading-none tracking-tight text-[#c5c4ff]">{t.activeAgentHours}h</div>
-                    <div className="mt-1 text-[10px] font-bold text-white">Activas</div>
-                  </div>
-                  <div>
-                    <div className="text-2xl font-black leading-none tracking-tight text-[#c5c4ff]">{fmtK(t.totalSteps)}</div>
-                    <div className="mt-1 text-[10px] font-bold text-white">Pasos IA</div>
-                  </div>
-                  <div>
-                    <div className="text-2xl font-black leading-none tracking-tight text-[#c5c4ff]">{fmtK(t.toolCalls)}</div>
-                    <div className="mt-1 text-[10px] font-bold text-white">Tool calls</div>
-                  </div>
-                </div>
-              </div>
-              <CardFooter label="AI WRAPPED" />
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={downloading === 'c1'}
-              onClick={() => downloadPng(cardRefs.current[1], `${submission.slug}-kpis.png`, 'c1')}
-            >
-              <Download />
-              <span>Descargar Card #2</span>
-            </Button>
-          </div>
-
-          {/* Card 3: Radial Burst + Stacked Big Lavender Stats */}
-          <div className="flex flex-col gap-2">
-            <div
-              ref={el => { cardRefs.current[2] = el; }}
-              className="aura-card-bg relative flex h-[430px] flex-col justify-between overflow-hidden rounded-2xl border border-[#c5c4ff]/20 p-3.5 shadow-xl"
-            >
-              <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 260 380" preserveAspectRatio="none">
-                <defs>
-                  <linearGradient id="u-r1" x1="50%" y1="0%" x2="50%" y2="100%">
-                    <stop offset="0%" stopColor="#8fd65b" stopOpacity="0.72" />
-                    <stop offset="45%" stopColor="#6246ea" stopOpacity="0.48" />
-                    <stop offset="100%" stopColor="#17171c" stopOpacity="0" />
-                  </linearGradient>
-                  <filter id="u-rb"><feGaussianBlur stdDeviation="7" /></filter>
-                </defs>
-                <g filter="url(#u-rb)">
-                  <polygon points="130,185 10,-20 75,-20" fill="url(#u-r1)" />
-                  <polygon points="130,185 185,-20 250,-20" fill="url(#u-r1)" />
-                  <polygon points="130,185 255,400 175,400" fill="url(#u-r1)" />
-                  <polygon points="130,185 65,400 -10,400" fill="url(#u-r1)" />
-                  <ellipse cx="205" cy="112" rx="14" ry="38" transform="rotate(24 205 112)" fill="#f3b54a" opacity="0.65" />
-                </g>
-              </svg>
-              <div className="relative z-10 flex justify-center">
-                <span className="rounded border border-white/45 bg-[#141419]/60 px-2 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-widest">
-                  RITMO &amp; ESCALA
-                </span>
-              </div>
-              <div className="relative z-10 flex flex-1 flex-col justify-center gap-5 text-center">
-                <div>
-                  <div className="text-4xl font-black leading-none tracking-tight text-[#c5c4ff]">
-                    {String(stats.peakHour).padStart(2, '0')}:00
-                  </div>
-                  <div className="mt-1 text-[11px] font-bold text-white">Hora pico</div>
-                </div>
-                <div>
-                  <div className="text-4xl font-black leading-none tracking-tight text-[#c5c4ff]">{stats.nightPct}%</div>
-                  <div className="mt-1 text-[11px] font-bold text-white">Actividad nocturna</div>
-                </div>
-                <div>
-                  <div className="text-4xl font-black leading-none tracking-tight text-[#c5c4ff]">{stats.aiHumanRatio}x</div>
-                  <div className="mt-1 text-[11px] font-bold text-white">Ratio palabras IA/Tú</div>
-                </div>
-              </div>
-              <CardFooter label={payload.timezone} />
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={downloading === 'c2'}
-              onClick={() => downloadPng(cardRefs.current[2], `${submission.slug}-ritmo.png`, 'c2')}
-            >
-              <Download />
-              <span>Descargar Card #3</span>
-            </Button>
-          </div>
-
-          {/* Card 4: Edge Thermal Blobs + Chaos Highlight */}
-          <div className="flex flex-col gap-2">
-            <div
-              ref={el => { cardRefs.current[3] = el; }}
-              className="aura-card-chaos-bg relative flex h-[430px] flex-col justify-between overflow-hidden rounded-2xl border border-[#f3b54a]/35 p-3.5 shadow-xl"
-            >
-              <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 260 380" preserveAspectRatio="none">
-                <defs>
-                  <filter id="u-bb"><feGaussianBlur stdDeviation="10" /></filter>
-                </defs>
-                <g filter="url(#u-bb)" opacity="0.8">
-                  <ellipse cx="-8" cy="165" rx="46" ry="58" fill="#ff6b4a" />
-                  <ellipse cx="14" cy="245" rx="42" ry="48" fill="#c084fc" />
-                  <ellipse cx="268" cy="145" rx="48" ry="62" fill="#f3b54a" />
-                </g>
-              </svg>
-              <div className="relative z-10 flex justify-center">
-                <span className="rounded border border-[#f3b54a]/60 bg-[#141419]/60 px-2 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-widest text-[#f3b54a]">
-                  MODO CAOS
-                </span>
-              </div>
-              <div className="relative z-10 flex flex-1 flex-col justify-center gap-2.5 text-center">
-                <div className="text-[10.5px] font-bold text-[#c2c1d6]">Eventos de caos reales</div>
-                <div className="text-sm font-black text-white">{chaos?.errorBurst?.title || 'Supervivencia en logs'}</div>
-                <div className="rounded-lg border border-[#f3b54a]/40 bg-[#101016]/85 p-2.5">
-                  <div className="text-[10.5px] font-semibold leading-snug text-white">
-                    {chaos?.highlights[0]?.quote || `${stats.chaosEvents} errores registrados y superados`}
-                  </div>
-                  <div className="mt-1 font-mono text-[10px] font-bold text-[#ff6b4a]">
-                    {chaos?.scopeSummary.errorMessageSteps || 0} ERROR_MSG · {chaos?.scopeSummary.stepStatusErrorCount || 0} fallos
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10px] font-bold text-white">Total acumulado</div>
-                  <div className="text-4xl font-black leading-none tracking-tight text-[#f3b54a]">{stats.chaosEvents}</div>
-                  <div className="mt-1 text-[10px] text-[#c2c1d6]">Top {percentiles.chaosTopPct}% comunidad</div>
-                </div>
-              </div>
-              <CardFooter label="ROAST VERIFICADO" />
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={downloading === 'c3'}
-              onClick={() => downloadPng(cardRefs.current[3], `${submission.slug}-caos.png`, 'c3')}
-            >
-              <Download />
-              <span>Descargar Card #4</span>
-            </Button>
-          </div>
-        </div>
-      </section>
-
-      {/* Deep-Dive Interactive Tabs (Pro vs. Caos) */}
-      <Tabs defaultValue="pro" className="w-full">
-        <TabsList>
-          <TabsTrigger value="pro">
-            <Sparkles className="size-3.5" />
-            <span>Análisis Pro</span>
-          </TabsTrigger>
-          <TabsTrigger value="chaos" className="data-[state=active]:bg-[#f3b54a]">
-            <Flame className="size-3.5" />
-            <span>Modo Caos / Roast</span>
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="pro" className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {/* 24h Rhythm Interactive Chart */}
-          <div className="rounded-2xl border border-white/10 bg-[#141419] p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-base font-black text-white">Ritmo 24 horas</h3>
-              <span className="font-mono text-[11px] text-[#c5c4ff]">
-                {hoveredHour || `Pico: ${String(stats.peakHour).padStart(2, '0')}:00`}
-              </span>
-            </div>
-            <div className="flex h-36 items-end gap-1 pt-4">
-              {pro.hourlyPrompts.map((v, h) => {
-                const pct = Math.max(4, Math.round((v / maxHourVal) * 100));
-                const isPeak = h === stats.peakHour;
-                const isNight = h >= 22 || h < 6;
-                return (
-                  <button
-                    key={h}
-                    type="button"
-                    onMouseEnter={() => setHoveredHour(`${String(h).padStart(2, '0')}:00 — ${fmt(v)} prompts`)}
-                    onFocus={() => setHoveredHour(`${String(h).padStart(2, '0')}:00 — ${fmt(v)} prompts`)}
-                    aria-label={`${h}h: ${v} prompts`}
-                    style={{ height: `${pct}%` }}
-                    className={`flex-1 rounded-full transition-opacity hover:opacity-100 ${
-                      isPeak ? 'bg-[#f3b54a]' : isNight ? 'bg-[#8fd65b]/80' : 'bg-[#c5c4ff]/80'
-                    }`}
-                  />
-                );
-              })}
-            </div>
-            <div className="mt-2 flex justify-between font-mono text-[10px] text-[#c2c1d6]">
-              <span>00h</span>
-              <span>06h</span>
-              <span>12h</span>
-              <span>18h</span>
-              <span>23h</span>
-            </div>
-          </div>
-
-          {/* Models & Topics */}
-          <div className="rounded-2xl border border-white/10 bg-[#141419] p-5">
-            <h3 className="mb-3 text-base font-black text-white">Modelos y Tópicos</h3>
-            <div className="flex flex-col gap-2.5">
-              {Object.entries(pro.t3Models)
-                .sort((a, b) => b[1].runs - a[1].runs)
-                .slice(0, 4)
-                .map(([model, info]) => (
-                  <div key={model} className="flex items-center justify-between border-b border-dotted border-white/15 pb-2 text-xs">
-                    <span className="font-bold text-white">{model}</span>
-                    <span className="font-mono font-bold text-[#c5c4ff]">
-                      {fmt(info.runs)} runs · {(info.durationMs / 3600000).toFixed(1)}h
-                    </span>
-                  </div>
-                ))}
-              {pro.topicBuckets.slice(0, 3).map(tb => (
-                <div key={tb.name} className="flex items-center justify-between text-xs text-[#c2c1d6]">
-                  <span className="truncate pr-2">{tb.name}</span>
-                  <span className="font-mono font-bold text-[#8fd65b]">{fmt(tb.steps)} pasos</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="chaos" className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="rounded-2xl border border-[#f3b54a]/25 bg-[#141419] p-5">
-            <h3 className="mb-3 text-base font-black text-[#f3b54a]">Peores días y secuencias reales</h3>
-            {chaos?.worstDays.length ? (
-              <div className="flex flex-col gap-2">
-                {chaos.worstDays.map(d => (
-                  <div key={d.date} className="flex items-center justify-between rounded-xl bg-[#1c1c23] px-3 py-2 text-xs">
-                    <span className="font-mono font-bold text-white">{d.date}</span>
-                    <span className="text-[#c2c1d6]">
-                      {d.errorMessage} API err · {d.statusError} fallos
-                    </span>
-                    <span className="font-mono font-black text-[#ff6b4a]">{d.total}</span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs text-[#c2c1d6]">Total eventos de caos registrados: {stats.chaosEvents}</p>
-            )}
-          </div>
-
-          <div className="rounded-2xl border border-[#f3b54a]/25 bg-[#141419] p-5">
-            <h3 className="mb-3 text-base font-black text-white">Hall of Fame &amp; Muletillas</h3>
-            <div className="flex flex-col gap-2.5">
-              {chaos?.highlights.slice(0, 3).map(h => (
-                <div key={h.time + h.tag} className="rounded-xl border border-white/10 bg-[#1c1c23] p-3">
-                  <div className="mb-1 flex justify-between font-mono text-[10px] font-bold">
-                    <span className="text-[#f3b54a]">{h.tag}</span>
-                    <span className="text-[#c2c1d6]">{h.time}</span>
-                  </div>
-                  <p className="text-xs font-semibold text-white">{h.quote}</p>
-                </div>
-              ))}
-              {chaos?.catchphrases.length ? (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {chaos.catchphrases.slice(0, 4).map(c => (
-                    <Badge key={c.label} variant="amber">
-                      {c.label} · {c.count}x
-                    </Badge>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          </div>
-        </TabsContent>
-      </Tabs>
-    </div>
-  );
+    ) : <>
+    {showStudio && <>
+    <div className="rewind-share-heading"><h2>Comparte tu era developer.</h2><p>Elige el formato y revisa el póster antes de guardarlo.</p></div>
+    <div className="studio-layout"><section id="tarjeta" className="studio-preview" tabIndex={-1} aria-label="Vista previa de la tarjeta"><div className="preview-caption"><span>VISTA PREVIA</span><span>{caption}</span></div><div ref={frame} className="card-stage"><div key={`${format}-${mood}-${shareMonth}-${highlight?.id ?? ''}`} className="studio-card-entry" style={{ width: width * scale, height: height * scale, position: 'relative', margin: 'auto' }}><div ref={node} className={`share-card ${format} ${mood}${highlight ? ` highlight-${highlight.id} rewind-theme-${storyTheme(highlight)} rewind-layout-${highlight.layout ?? 'poster'}` : ''}`} style={{ width, height, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
+      {highlight ? <div className="rewind-export-art"><RewindArt kind={storyArt(highlight)} /></div> : <div className="wrapped-print-pattern share-print-pattern" aria-hidden="true" />}
+      <div className="share-top"><span>ai<span className="share-wordmark">wrapped</span><b>{year}</b></span><span>{submission.isDemo ? 'DEMO / FICTICIO' : showAlias ? `@${alias || 'builder'}` : 'REWIND'}</span></div>
+      <div className="share-content"><div className="share-title"><div className="share-mark" aria-hidden="true">{mood === 'pro' ? '↗' : '✳'}</div><p>{highlight?.label ?? (chapter ? 'MI MES CON IA' : mood === 'pro' ? 'MI AÑO CON IA' : mood === 'github' ? 'MI AÑO EN GITHUB' : 'MODO CAOS')}</p><h2>{title}</h2><span className="share-archetype">{highlight?.detail ?? (mood === 'github' ? 'Contribuciones de la cuenta · no atribuidas a IA' : chapter ? 'Mi actividad registrada en este mes' : archetype)}</span></div>{visibleMetrics.length > 0 && <div className="share-metrics">{visibleMetrics.map(([value,label])=><div key={label}><strong>{value}</strong><span>{label}</span></div>)}</div>}</div>
+      <div className="share-footer"><div><strong>{highlight ? `DEV//REWIND · ${year}` : chapter ? `${monthLabel(chapter.month)} · ${year}` : mood === 'github' ? `${payload.github?.year} · captura ${payload.github?.fetchedAt.slice(0,10)}` : `${range.firstDate || 'Sin registros'} → ${range.lastDate || '—'}`}</strong><span>{highlight ? highlight.label : chapter ? 'Capítulo mensual de AI Wrapped' : mood === 'github' ? 'Fuente: GitHub Contributions API' : `${range.totalActiveDays} ${range.totalActiveDays === 1 ? 'día activo' : 'días activos'} · ${payload.environments?.length || 1} ${(payload.environments?.length || 1) === 1 ? 'entorno' : 'entornos'}`}</span></div><span>Haz el tuyo ↗<br/><b>{GITHUB_REPO_URL.replace(/^https?:\/\//, '')}</b></span></div>
+    </div></div></div><p className="preview-footnote"><ShieldCheck size={13}/> {highlight?.editorial ? 'Esta tarjeta incluye el resumen de tu asistente. Revisa el texto antes de compartirlo.' : 'La tarjeta no incluye prompts, proyectos ni rutas de tu equipo.'}</p></section>
+    <aside className="studio-controls"><div><label className="field-label" htmlFor="alias">Tu alias en la tarjeta</label><input id="alias" className="field" maxLength={24} value={alias} onChange={e => setAlias(e.target.value.replace(/[^\p{L}\p{N}._-]/gu,''))}/></div>{(!githubOnly || selectedStory) && <fieldset><legend>La tarjeta</legend><div className="segmented">{hasPrompts && <><button aria-pressed={mood === 'pro'} onClick={()=>setMood('pro')}>↗ Modo Pro</button><button aria-pressed={mood === 'chaos'} onClick={()=>setMood('chaos')}>✳ Modo Caos</button></>}{selectedStory && <button aria-pressed={mood === 'highlight'} onClick={() => setMood('highlight')}>Mi Story</button>}{shareMonth && <button aria-pressed={mood === 'month'} onClick={() => setMood('month')}>Mes</button>}{payload.github && <button aria-pressed={mood === 'github'} onClick={()=>setMood('github')}>GitHub</button>}</div></fieldset>}<fieldset><legend>El formato</legend><div className="segmented"><button aria-pressed={format === 'x'} onClick={()=>setFormat('x')}>X / grupos</button><button aria-pressed={format === 'story'} onClick={()=>setFormat('story')}>Stories</button><button aria-pressed={format === 'post'} onClick={() => setFormat('post')}>Post 4:5</button><button aria-pressed={format === 'square'} onClick={() => setFormat('square')}>Cuadrado</button></div></fieldset>
+      <details className="disclosure">
+        <summary>Qué mostrar en el PNG</summary>
+        <label className="export-option"><input type="checkbox" checked={showAlias} onChange={event => setShowAlias(event.target.checked)} /> Mostrar alias</label>
+        {mainMetrics.map(([, label]) => <label className="export-option" key={label}><input type="checkbox" checked={!hiddenMetrics.includes(label)} onChange={event => setHiddenMetrics(event.target.checked ? hiddenMetrics.filter(item => item !== label) : [...hiddenMetrics, label])} /> Mostrar {label}</label>)}
+      </details>
+      <button className="primary-action" onClick={() => void download()} disabled={busy}>{busy ? <Loader2 size={17} className="animate-spin"/> : <Download size={17}/>} {busy ? 'Preparando PNG…' : 'Descargar tarjeta'}</button><p className="fine-print">PNG en resolución fija. Sin marcas de botones.</p>
+      <button type="button" className="secondary-action" disabled={busy} onClick={() => void download(true)}>{prepared?.key === exportKey ? 'Compartir PNG' : 'Preparar para compartir'}</button>
+      <div className="share-copy"><p>{text}</p><div className="actions"><button className="text-action" onClick={copy}>{copied ? <Check size={15}/> : <Copy size={15}/>} Copiar texto</button><a className="text-action" href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(shareUrl)}`} target="_blank" rel="noreferrer">Abrir X <ArrowUpRight size={15}/></a></div><small>X abre un borrador. Adjunta el PNG descargado antes de publicar.</small></div><p role="status" aria-live="polite" className="export-status">{message}</p>
+    </aside></div></>}
+    {hasPrompts && <WrappedChapters payload={payload} chapters={chapters} local={local} onShare={shareChapter} />}
+    <section className="data-section" id="hallazgos" tabIndex={-1}><div className="data-heading"><div><p className="eyebrow">LOS DATOS DETRÁS DEL FLEX</p><h2 className="section-title">Una historia que puedes comprobar.</h2></div><button className="text-action" onClick={downloadData}><FileJson size={16}/> Guardar JSON</button></div>{hasPrompts && <><div className="metric-grid">{[[number(t.humanPrompts),'Prompts humanos'],[number(t.rootConversations),'Sesiones principales'],[number(range.totalActiveDays),'Días con prompts'],[`${range.maxStreak} ${range.maxStreak === 1 ? 'día' : 'días'}`,'Racha más larga']].map(([v,l])=><div key={l}><strong>{v}</strong><span>{l}</span></div>)}</div>
+    <div className="charts-grid"><div className="panel"><h3>¿A qué hora se te ocurría otra cosa?</h3><p>Prompts por hora · {payload.timezone}</p><div className="hour-chart" role="img" aria-label={`Prompts por hora. Máximo a las ${peak}:00 con ${payload.pro.hourlyPrompts[peak]} prompts.`}>{payload.pro.hourlyPrompts.map((n,h)=><div key={h} title={`${h}:00 · ${n} prompts`}><i style={{height:`${n / Math.max(...payload.pro.hourlyPrompts,1)*110}px`}}/><span>{h%6===0 ? `${h}h` : ''}</span></div>)}</div></div><div className="panel"><h3>Tu mezcla de herramientas</h3><p>Prompts por fuente después de deduplicar.</p><div className="source-bars">{Object.entries(payload.pro.platforms).sort((a,b)=>b[1].prompts-a[1].prompts).map(([name,stats])=><div key={name}><span>{name}</span><b>{number(stats.prompts)}</b><i style={{width:`${stats.prompts/Math.max(t.humanPrompts,1)*100}%`}}/></div>)}{!Object.keys(payload.pro.platforms).length && <p>Este archivo no incluye desglose por fuente.</p>}</div></div></div></>}
+    {payload.github && <section className="panel github-section"><p className="eyebrow">GITHUB · FUENTE INDEPENDIENTE</p><h3 className="section-title">También dejaste huella en el grafo.</h3><p>{githubAccounts.length > 1 ? `${githubAccounts.length} cuentas conectadas (${payload.github.login})` : `@${payload.github.login}`} · {payload.github.year} · captura {payload.github.fetchedAt.slice(0,10)}{isPublicGitHub ? ' · incluye perfil público' : ''}</p><div className="metric-grid">{(isPublicGitHub ? [[payload.github.totalContributions,'Contribuciones'],[payload.github.activeDays,'Días activos']] : [[payload.github.commits,'Commits'],[payload.github.pullRequests,'Pull requests'],[payload.github.reviews,'Reviews'],[payload.github.activeDays,'Días activos']]).map(([v,l])=><div key={l}><strong>{Number(v).toLocaleString('es-ES')}</strong><span>{l}</span></div>)}</div>{githubAccounts.length > 1 && <ul className="coverage-list">{githubAccounts.map(acc => <li key={acc.login}><strong>@{acc.login}</strong>{acc.totalContributions.toLocaleString('es-ES')} contribuciones · {acc.activeDays} días activos{acc.mode === 'public' ? ' · perfil público' : ` · ${acc.commits.toLocaleString('es-ES')} commits · ${acc.pullRequests} PRs`}</li>)}</ul>}<p>{isPublicGitHub ? 'Incluye calendario público de GitHub (sin actividad privada ni desglose en cuentas públicas). Conecta un token read:user en el navegador o usa --github en la CLI para ver commits, PRs, reviews y actividad privada.' : 'Contribuciones según GitHub, no todos los commits de todos los repos. No demuestran uso de IA. Los totales pueden incluir contribuciones privadas si tu configuración de GitHub las muestra; no incluimos sus nombres.'}</p></section>}
+    <details className="disclosure"><summary>Cobertura, método y límites</summary><p>{payload.coverage?.method || 'El archivo no declara su método. No podemos comprobar la integridad del historial.'}</p><ul className="coverage-list">{payload.coverage?.sources.map(s=><li key={s.name}><strong>{s.name} <span className={`source-status ${s.status}`}>{({included:'incluida',missing:'sin registros',unsupported:'sin soporte',error:'parcial / error'})[s.status]}</span></strong>{s.files} archivos · {s.note}</li>)}</ul><ul>{payload.coverage?.warnings.map(w=><li key={w}>{w}</li>)}<li>Los errores no prueban que un prompt los causó. Los runs fallidos de T3 pueden coincidir con errores de herramientas y no se suman.</li><li>Una hora pico es una franja local. «Nocturno» significa de 18:00 a 05:59.</li><li>No medimos productividad, dinero gastado ni tiempo ahorrado.</li></ul>{payload.coverage && <p>{payload.coverage.excludedRecords} registros excluidos por fecha fuera del año, fecha inválida o JSON incompleto.</p>}{percentiles && <p>Referencias de comunidad: {percentiles.sampleSize} perfiles reales declarados. No mostramos percentiles con menos de 20 perfiles.</p>}<p>Generado: {payload.generatedAt}. {local ? 'El archivo se procesa en tu navegador y no se envía al servidor.' : 'Los datos de un perfil público son declarados, no certificados.'}</p></details>
+    </section><div className="closing-cta"><p>Ahora pásalo al grupo.<br/><strong>Siempre hay alguien con una racha más larga.</strong></p><Link className="secondary-action" href="/upload">Crear otro Wrapped <ArrowUpRight size={17}/></Link></div>
+    </>}
+  </div>;
 }

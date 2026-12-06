@@ -10,7 +10,10 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    if (Number(request.headers.get('content-length') || 0) > 25 * 1024 * 1024) return NextResponse.json({ error: 'El JSON supera 25 MB.' }, { status: 413 });
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).length > 25 * 1024 * 1024) return NextResponse.json({ error: 'El JSON supera 25 MB.' }, { status: 413 });
+    const body = JSON.parse(raw);
     const result = await createSubmission(body);
     return NextResponse.json(
       {

@@ -70,6 +70,7 @@ export function InvestigateClient({
   const [localLabel, setLocalLabel] = useState<string | null>(null);
   const [localInvestigation, setLocalInvestigation] = useState<PromptInvestigation | null>(null);
   const [scanStep, setScanStep] = useState(4);
+  const [scanVersion, setScanVersion] = useState(0);
   const [downloading, setDownloading] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -80,6 +81,10 @@ export function InvestigateClient({
   const subjectName = localLabel ?? `@${currentSub.handle} (${currentSub.machineLabel})`;
 
   useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setScanStep(4);
+      return;
+    }
     setScanStep(0);
     const t1 = setTimeout(() => setScanStep(1), 160);
     const t2 = setTimeout(() => setScanStep(2), 340);
@@ -91,7 +96,7 @@ export function InvestigateClient({
       clearTimeout(t3);
       clearTimeout(t4);
     };
-  }, [selectedSlug, localLabel]);
+  }, [selectedSlug, localLabel, scanVersion]);
 
   function handleSelectProfile(slug: string) {
     setLocalInvestigation(null);
@@ -109,8 +114,8 @@ export function InvestigateClient({
       const inv = derivePromptInvestigation(clean);
       setLocalInvestigation(inv);
       setLocalLabel(`Archivo local: ${file.name}`);
-    } catch (e) {
-      setParseError((e as Error).message || 'El archivo no parece un wrapped.json válido.');
+    } catch {
+      setParseError('No se pudo leer el Wrapped. Elige un archivo wrapped.json exportado desde AI Wrapped.');
     }
   }
 
@@ -136,9 +141,9 @@ export function InvestigateClient({
   ].filter((x): x is PromptSuspect => Boolean(x));
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="wrapped-tool editorial-investigate flex flex-col gap-6">
       {/* Strange Forensic Chamber Frame */}
-      <section className="relative overflow-hidden rounded-2xl border border-[#f3b54a]/35 bg-[#0c0c13] p-5 shadow-[0_0_60px_rgba(243,181,74,0.08)] sm:p-6">
+      <section className="tool-heading relative overflow-hidden rounded-2xl border border-[#f3b54a]/35 bg-[#0c0c13] p-5 shadow-[0_0_60px_rgba(243,181,74,0.08)] sm:p-6">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 opacity-20"
@@ -151,7 +156,7 @@ export function InvestigateClient({
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] font-bold">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-[#ff6b4a]/40 bg-[#ff6b4a]/10 px-2.5 py-0.5 text-[#ff8a70]">
-                <Radar className="size-3.5 animate-pulse" />
+                <Radar className="size-3.5 motion-safe:animate-pulse" />
                 <span>CÁMARA ANÓMALA · FORENSE DE PROMPTS</span>
               </span>
               <span className="text-[#9e9cb6]">MODO LECTURA SANITIZADA</span>
@@ -169,8 +174,7 @@ export function InvestigateClient({
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => setScanStep(0)}
-              onMouseUp={() => setTimeout(() => setScanStep(4), 650)}
+              onClick={() => setScanVersion(version => version + 1)}
             >
               <RefreshCw />
               <span>Re-escanear</span>
@@ -239,7 +243,7 @@ export function InvestigateClient({
               />
             </div>
             {parseError ? (
-              <p className="text-[11px] font-semibold text-[#ff6b4a]">{parseError}</p>
+              <p role="alert" className="text-[11px] font-semibold text-[#ff6b4a]">{parseError}</p>
             ) : (
               <p className="font-mono text-[10.5px] text-[#b4b2cf]">
                 {localLabel ? `Analizando en RAM: ${localLabel}` : 'Arrastra wrapped.json · corre 100% en tu navegador.'}
@@ -265,7 +269,7 @@ export function InvestigateClient({
       </section>
 
       {/* Exportable Dossier Grid */}
-      <div ref={dossierRef} className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-[#0d0d13] p-4 sm:p-5">
+      <div ref={dossierRef} className="tool-panel flex flex-col gap-4 rounded-2xl border border-white/10 bg-[#0d0d13] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
           <div>
             <div className="font-mono text-[10.5px] font-bold uppercase tracking-widest text-[#f3b54a]">

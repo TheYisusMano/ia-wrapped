@@ -1,180 +1,171 @@
 import Link from 'next/link';
-import { ArrowRight, FileWarning, Github, Terminal, Upload, Users } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, LockKeyhole, ShieldCheck, Sparkles, Terminal } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
-import {
-  HeroWavesBackdrop,
-  ThumbChaos,
-  ThumbGlobal,
-  ThumbInvestigate,
-  ThumbParty,
-  ThumbRepo,
-  ThumbTopModels,
-  ThumbVoice,
-  ThumbYourWrapped,
-} from '@/components/bento-thumbnails';
-import { Button } from '@/components/ui/button';
-import { listSubmissions } from '@/lib/store';
-import { fmt, GITHUB_REPO_URL } from '@/lib/utils';
+import { HeroEditionCard } from '@/components/rewind-premiere';
+import { RewindArt } from '@/components/rewind-art';
 
-export const dynamic = 'force-dynamic';
+const sources = ['Claude Code', 'Codex', 'Cursor', 'Gemini CLI', 'T3 Code', 'Antigravity'];
+const previews = [
+  {
+    theme: 'lavender',
+    art: 'orb',
+    badge: 'ARQUETIPO · 01',
+    stat: '1,420',
+    unit: 'prompts',
+    label: 'Tu personalidad',
+    title: 'Arquitecto de medianoche',
+    detail: 'Descubre el ritmo que marcó tu año.',
+  },
+  {
+    theme: 'orange',
+    art: 'wave',
+    badge: 'TERMINAL · 02',
+    stat: '19×',
+    unit: 'reintentos',
+    label: 'Las tomas falsas',
+    title: 'Otra vez el mismo bug',
+    detail: 'Todo año merece una escena poscréditos.',
+  },
+  {
+    theme: 'lime',
+    art: 'bars',
+    badge: 'RACHA · 03',
+    stat: '42d',
+    unit: 'seguidos',
+    label: 'Tu año en código',
+    title: 'Del prompt al commit',
+    detail: 'Tus rachas y tus meses más intensos.',
+  },
+] as const;
 
-export default async function HomeHubPage() {
-  const submissions = await listSubmissions();
-  const primary = submissions.find(s => s.slug === 'demo-night-owl') || submissions[0];
-
-  const shortcuts = [
-    { href: `/u/${primary.slug}`, label: 'Tu Wrapped 2026', icon: <ThumbYourWrapped /> },
-    { href: '/party', label: 'Wrapped Party · Comparar', icon: <ThumbParty /> },
-    { href: `/investigate?slug=${primary.slug}`, label: 'Peor Prompt · Ventana Extraña', icon: <ThumbInvestigate /> },
-    { href: `/u/${primary.slug}#chaos`, label: 'Modo Caos & Roast', icon: <ThumbChaos /> },
-    { href: `/u/${primary.slug}#pro`, label: 'Tus Top Modelos 2026', icon: <ThumbTopModels /> },
-    { href: '/upload', label: 'Subir JSON Local', icon: <ThumbVoice /> },
-    { href: '/repo', label: 'MCP & Repo GitHub', icon: <ThumbRepo /> },
-    { href: '/global', label: 'Top Builders Global', icon: <ThumbGlobal /> },
-  ];
-
+export default function Home() {
   return (
     <HubShell>
-      <div className="flex flex-col gap-7">
-        {/* 2x4 Spotify 2026 Home Hub Bento Grid */}
-        <section aria-label="Accesos rápidos" className="grid grid-cols-2 gap-2.5">
-          {shortcuts.map(item => (
-            <Link
-              key={item.label}
-              href={item.href}
-              className="group flex h-12 items-center gap-3 overflow-hidden rounded-lg border border-white/5 bg-[#1c1c21] pr-3 transition-colors hover:border-[#c5c4ff]/35 hover:bg-[#25252d]"
-            >
-              {item.icon}
-              <span className="truncate text-xs font-extrabold text-[#f4f4f8] sm:text-[13px]">
-                {item.label}
-              </span>
-            </Link>
-          ))}
-        </section>
+      <div className="rewind-home is-cinematic">
+        <div className="landing-atmosphere" aria-hidden="true">
+          <div className="landing-grid-bg" />
+          <div className="landing-glow-a" />
+          <div className="landing-glow-b" />
+        </div>
 
-        {/* Hero Feature Card with 1.5px Iridescent Border & Concentric Thermal Waves */}
-        <section className="irid-border rounded-2xl p-[1.5px] shadow-[0_18px_50px_rgba(98,70,234,0.22)]">
-          <div className="relative flex min-h-[248px] flex-col items-center justify-center overflow-hidden rounded-[14.5px] bg-[#141419] px-5 py-8 text-center">
-            <HeroWavesBackdrop />
-            <div className="relative z-10 flex max-w-xl flex-col items-center gap-3">
-              <h1 className="text-3xl font-black tracking-tight text-[#b8b6ff] sm:text-4xl">
-                Tu AI Wrapped 2026
-              </h1>
-              <p className="text-xs font-semibold leading-relaxed text-[#c9c7df] sm:text-sm">
-                Ejecuta el MCP en local (0 logs crudos enviados), sube tu{' '}
-                <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px] text-white">
-                  wrapped.json
-                </code>
-                , descarga tus tarjetas 9:16 y compara tu año con otros devs.
-              </p>
-              <div className="mt-2 flex flex-wrap items-center justify-center gap-2.5">
-                <Button asChild variant="primary" size="lg">
-                  <Link href="/upload">
-                    <Upload />
-                    <span>Subir resultados</span>
-                  </Link>
-                </Button>
-                <Button asChild variant="aura" size="lg">
-                  <Link href="/repo">
-                    <Terminal />
-                    <span>Instalar MCP</span>
-                  </Link>
-                </Button>
-                <Button asChild variant="secondary" size="lg">
-                  <a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">
-                    <Github />
-                    <span>GitHub</span>
-                  </a>
-                </Button>
-              </div>
+        <section className="rewind-hero is-showcase" aria-labelledby="hero-title">
+          <div className="rewind-hero-copy">
+            <p className="eyebrow landing-live-eyebrow">
+              <i className="live-pulse-dot" aria-hidden="true" />
+              AI WRAPPED · EDICIÓN 2026
+            </p>
+            <h1 id="hero-title">
+              Tu año tiene
+              <br />
+              <em>personalidad.</em>
+            </h1>
+            <p>
+              Tus mejores ideas, tus bugs más tercos y las conversaciones con IA que valía la pena recordar — en tarjetas 3D con memes y roasts listas para compartir.
+            </p>
+            <div className="edition-actions">
+              <Link className="primary-action" href="/upload">
+                Generar mi Wrapped <ArrowUpRight size={20} aria-hidden="true" />
+              </Link>
+              <Link className="secondary-action" href="/upload?demo=1">
+                Probar en 1 clic <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+            </div>
+            <div className="rewind-local-strip is-hero-strip">
+              <span>
+                <ShieldCheck size={13} aria-hidden="true" /> Sin cuenta
+              </span>
+              <span>
+                <Terminal size={13} aria-hidden="true" /> Procesamiento local
+              </span>
+              <span>
+                <Sparkles size={13} aria-hidden="true" /> Exportación PNG 4K
+              </span>
             </div>
           </div>
+
+          <HeroEditionCard year={2026} />
         </section>
 
-        {/* Made For You Shelf */}
-        <section className="flex flex-col gap-3">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-xl font-black tracking-tight text-white sm:text-2xl">
-              Hecho para ti
-            </h2>
-            <span className="font-mono text-xs text-[#a5a3bd]">
-              {submissions.length} perfiles de muestra · @{primary.handle}: {fmt(primary.stats.prompts)} prompts
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Link
-              href="/party"
-              className="group flex h-36 flex-col justify-between overflow-hidden rounded-xl border border-white/10 bg-[radial-gradient(circle_at_50%_10%,rgba(143,214,91,0.42),rgba(243,181,74,0.16)_42%,transparent_78%),#181a16] p-4 transition-transform hover:-translate-y-0.5"
-            >
-              <div className="flex items-start justify-between">
-                <span className="text-xl font-black leading-tight tracking-tight text-white">
-                  Wrapped
-                  <br />
-                  Party
-                </span>
-                <Users className="size-5 text-[#8fd65b]" />
-              </div>
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#d6d4ea]">
-                Comparar con usuarios <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
-              </span>
-            </Link>
-
-            <Link
-              href={`/investigate?slug=${primary.slug}`}
-              className="group flex h-36 flex-col justify-between overflow-hidden rounded-xl border border-[#f3b54a]/25 bg-[radial-gradient(circle_at_80%_20%,rgba(243,181,74,0.34),rgba(255,107,74,0.18)_52%,transparent_84%),#17141a] p-4 transition-transform hover:-translate-y-0.5"
-            >
-              <div className="flex items-start justify-between">
-                <span className="text-xl font-black leading-tight tracking-tight text-white">
-                  Peor
-                  <br />
-                  Prompt
-                </span>
-                <FileWarning className="size-5 text-[#f3b54a]" />
-              </div>
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#d6d4ea]">
-                Abrir cámara extraña <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
-              </span>
-            </Link>
-
-            <Link
-              href={`/u/${primary.slug}`}
-              className="group flex h-36 flex-col justify-between overflow-hidden rounded-xl border border-white/10 bg-[radial-gradient(circle_at_50%_90%,rgba(184,182,255,0.28),rgba(255,107,74,0.24)_48%,transparent_82%),#201718] p-4 transition-transform hover:-translate-y-0.5"
-            >
-              <div className="flex items-start justify-between">
-                <span className="text-xl font-black leading-tight tracking-tight text-white">
-                  Tarjetas 9:16
-                  <br />
-                  &amp; PNG
-                </span>
-                <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[10px] font-bold text-[#c5c4ff]">
-                  @{primary.handle}
-                </span>
-              </div>
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#d6d4ea]">
-                Abrir y descargar en PNG <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
-              </span>
-            </Link>
-
-            <Link
-              href="/global"
-              className="group flex h-36 flex-col justify-between overflow-hidden rounded-xl border border-white/10 bg-[radial-gradient(circle_at_80%_15%,rgba(79,209,197,0.36),rgba(98,70,234,0.24)_52%,transparent_84%),#151722] p-4 transition-transform hover:-translate-y-0.5"
-            >
-              <div className="flex items-start justify-between">
-                <span className="text-xl font-black leading-tight tracking-tight text-white">
-                  Percentiles
-                  <br />
-                  Globales
-                </span>
-                <span className="rounded-full bg-[#4fd1c5]/15 px-2 py-0.5 font-mono text-[10px] font-bold text-[#4fd1c5]">
-                  Comunidad
-                </span>
-              </div>
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#d6d4ea]">
-                Ver ranking y benchmarks <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
-              </span>
+        <section className="rewind-preview" aria-labelledby="rewind-preview-title">
+          <div className="rewind-section-heading">
+            <div>
+              <p className="eyebrow">CADA TARJETA, UN MUNDO</p>
+              <h2 id="rewind-preview-title">Conoce tu otro yo digital.</h2>
+              <p>Una muestra con datos ficticios.</p>
+            </div>
+            <Link className="text-action" href="/upload?demo=1">
+              Explorar demo <ArrowUpRight size={17} aria-hidden="true" />
             </Link>
           </div>
+          <div className="rewind-preview-grid">
+            {previews.map(item => (
+              <article key={item.art} className={`rewind-example rewind-theme-${item.theme} is-showcase-card`}>
+                <div className="example-top">
+                  <p className="story-label">{item.label}</p>
+                  <span className="example-badge">{item.badge}</span>
+                </div>
+                <div className="example-stat-row">
+                  <strong>{item.stat}</strong>
+                  <span>{item.unit}</span>
+                </div>
+                <RewindArt kind={item.art} />
+                <div>
+                  <h3>{item.title}</h3>
+                  <p>{item.detail}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="edition-guide" aria-labelledby="edition-guide-heading">
+          <h2 id="edition-guide-heading">
+            De tus logs
+            <br /> al grupo.
+          </h2>
+          <ol>
+            <li>
+              <div>
+                <h3>Copia el prompt</h3>
+                <p>Tu asistente reúne los datos y propone historias.</p>
+              </div>
+            </li>
+            <li>
+              <div>
+                <h3>Importa tu JSON</h3>
+                <p>Combina tus equipos y tus cuentas en el navegador.</p>
+              </div>
+            </li>
+            <li>
+              <div>
+                <h3>Revive el año</h3>
+                <p>Recorre las tarjetas 3D y descarga la que quieras compartir.</p>
+              </div>
+            </li>
+          </ol>
+        </section>
+
+        <section className="edition-sources" aria-labelledby="edition-sources-heading">
+          <h2 id="edition-sources-heading">Desde tu historial local</h2>
+          <ul>
+            {sources.map(source => (
+              <li key={source}>{source}</li>
+            ))}
+          </ul>
+          <Link href="/repo">
+            Ver cobertura <ArrowUpRight size={15} aria-hidden="true" />
+          </Link>
+        </section>
+
+        <section className="edition-privacy">
+          <LockKeyhole size={24} aria-hidden="true" />
+          <div>
+            <h2>Tus datos se quedan contigo.</h2>
+            <p>El historial se procesa en tu navegador. Es open source y puedes empezar sin cuenta.</p>
+          </div>
+          <Link className="text-action" href="/repo">
+            Leer el método <ArrowUpRight size={17} aria-hidden="true" />
+          </Link>
         </section>
       </div>
     </HubShell>

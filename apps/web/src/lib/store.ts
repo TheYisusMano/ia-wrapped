@@ -54,12 +54,15 @@ function readLocalStore(): SubmissionSummary[] {
 }
 
 function writeLocalStore(items: SubmissionSummary[]): void {
-  memoryFallback = items;
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(DATA_FILE, JSON.stringify(items, null, 2), 'utf8');
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const temporary = `${DATA_FILE}.${crypto.randomUUID()}.tmp`;
+    fs.writeFileSync(temporary, JSON.stringify(items, null, 2), 'utf8');
+    fs.renameSync(temporary, DATA_FILE);
+    memoryFallback = items;
   } catch {
-    // Serverless read-only FS fallback stays in memoryFallback
+    throw new Error("No se pudo guardar el perfil. Configura almacenamiento persistente para publicar.");
   }
 }
 
@@ -135,8 +138,13 @@ export async function createSubmission(rawBody: unknown): Promise<{
 }> {
   const input = SubmissionCreateSchema.parse(rawBody);
   const normalized = normalizeWrappedInput(input.payload);
-  const sanitized = sanitizePayload(normalized, input.anonymousMode);
-  const sourceHash = computeSourceHash(sanitized);
+  const sanitized = sanitizePayload(normalized, true);
+  // Public profiles contain aggregate stats only, never the cross-device event index.
+  delete sanitized.eventIndex;
+  delete sanitized.runIndex;
+  delete sanitized.environments;
+  delete sanitized.environment;
+  const sourceHash = crypto.createHash('sha256').update(JSON.stringify(sanitized.pro)).digest('hex');
   const stats = extractSubmissionStats(sanitized);
   const archetype = computeArchetype(sanitized);
   const all = await listSubmissions();
@@ -150,7 +158,9 @@ export async function createSubmission(rawBody: unknown): Promise<{
     };
   }
 
-  const baseSlug = `${input.handle.toLowerCase().replace(/[^a-z0-9-]+/g, '-')}-2026`;
+  const year = sanitized.coverage?.year || Number(sanitized.pro.dateRange.lastDate.slice(0,4)) || new Date().getFullYear();
+  const publicHandle = input.anonymousMode ? `anon-${sourceHash.slice(0,8)}` : input.handle;
+  const baseSlug = `${publicHandle.toLowerCase().replace(/[^a-z0-9-]+/g, '-')}-${year}`;
   const slugExists = all.some(s => s.slug === baseSlug);
   const slug = slugExists ? `${baseSlug}-${crypto.randomBytes(2).toString('hex')}` : baseSlug;
 
@@ -161,9 +171,9 @@ export async function createSubmission(rawBody: unknown): Promise<{
     machineLabel: input.anonymousMode ? 'Equipo Privado' : input.machineLabel,
     anonymousMode: input.anonymousMode,
     includeInLeaderboard: input.includeInLeaderboard,
-    verifiedMcp: input.verifiedMcp,
-    isDemo: input.isDemo,
-    year: 2026,
+    verifiedMcp: false,
+    isDemo: false,
+    year,
     archetype,
     sourceHash,
     createdAt: new Date().toISOString(),

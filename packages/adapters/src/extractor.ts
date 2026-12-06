@@ -1,644 +1,405 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import {
-  normalizeWrappedInput,
-  sanitizePayload,
-  sanitizeText,
-  type PromptInvestigation,
-  type PromptSuspect,
-  type WrappedPayload,
-} from '@ai-wrapped/core';
-import { findT3AcpBase } from './scanner.js';
+import { normalizeWrappedInput, sanitizePayload, type WrappedPayload } from '@ai-wrapped/core';
+import { findCursorDbPaths, findT3AcpBase } from './scanner.js';
 
-const require = createRequire(import.meta.url);
-// Node 22 built-in SQLite (read-only mode)
-const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
-
-interface PromptRecord {
-  text: string;
-  words: number;
-  chars: number;
-  convId: string;
-  title: string;
-  dateStr: string;
-  localIso: string;
-}
-
-interface ConvChaosRecord {
-  id: string;
-  title: string;
-  platform: string;
-  errorMessages: number;
-  statusErrors: number;
-}
-
-function analyzePromptSuspects(
-  prompts: PromptRecord[],
-  rootConvs: ConvChaosRecord[],
-): PromptInvestigation {
-  if (!prompts.length) return { suspects: [] };
-  const errByConv = new Map(rootConvs.map(c => [c.id, c.errorMessages + c.statusErrors]));
-  const freq = new Map<string, number>();
-  for (const p of prompts) {
-    const key = p.text.trim().toLowerCase().slice(0, 80);
-    freq.set(key, (freq.get(key) || 0) + 1);
-  }
-
-  const pickBest = (
-    category: PromptSuspect['category'],
-    scorer: (p: PromptRecord, convErrs: number, repeats: number) => number,
-    labelFn: (p: PromptRecord, convErrs: number, repeats: number) => string,
-    damageFn: (p: PromptRecord, convErrs: number, repeats: number) => string,
-  ): PromptSuspect | undefined => {
-    let best: { p: PromptRecord; score: number; errs: number; repeats: number } | null = null;
-    for (const p of prompts) {
-      const errs = errByConv.get(p.convId) || 0;
-      const repeats = freq.get(p.text.trim().toLowerCase().slice(0, 80)) || 1;
-      const sc = scorer(p, errs, repeats);
-      if (sc > 0 && (!best || sc > best.score)) {
-        best = { p, score: sc, errs, repeats };
-      }
-    }
-    if (!best) return undefined;
-    return {
-      category,
-      label: labelFn(best.p, best.errs, best.repeats),
-      quote: best.p.text.slice(0, 260),
-      timestamp: best.p.localIso ? best.p.localIso.slice(0, 16).replace('T', ' ') : best.p.dateStr || '2026',
-      context: best.p.title || 'Sesión local',
-      damageReport: damageFn(best.p, best.errs, best.repeats),
-      score: Math.min(99, Math.max(40, Math.round(best.score))),
-    };
-  };
-
-  const worst = pickBest(
-    'worst',
-    (p, errs, repeats) =>
-      errs * 1.6 +
-      (p.text.length <= 4 ? 55 : 0) +
-      (repeats >= 3 ? repeats * 7 : 0) +
-      (/\b(30\s+dise|no\s+funciona|destruida|romper|elimina|borra)\b/i.test(p.text) ? 35 : 0) -
-      (p.words > 120 ? 15 : 0),
-    (_p, errs, repeats) =>
-      errs >= 20 ? 'Detonante de Caos API' : repeats >= 4 ? 'Bucle Crítico Repetido' : 'Prompt Alto Riesgo',
-    (p, errs, repeats) =>
-      `${errs} errores en la conversación · ${repeats}x patrón detectado · ${p.words} palabras`,
-  );
-
-  const funniest = pickBest(
-    'funniest',
-    p => {
-      let s = 0;
-      if (/(como si fuera|lunes|caf[eé]|por favor|prometo|convence|jaj|xd|lol|sin romper|a la primera)/i.test(p.text)) s += 70;
-      if (/(\?{2,}|!{2,}|😀|😂|🤣|🔥|💀)/.test(p.text)) s += 20;
-      if (p.words >= 4 && p.words <= 36) s += 15;
-      return s;
-    },
-    () => 'Joyita Literal de Chat',
-    p => `${p.words} palabras · tono informal detectado en historial local`,
-  );
-
-  const impatient = pickBest(
-    'impatient',
-    (p, errs, repeats) => {
-      let s = 0;
-      if (/(apurate|tardando|ya son las|como va|destruida|por completo|seguimos vivos|otra vez|esperando|responde)/i.test(p.text)) s += 72;
-      if (repeats >= 3 && p.words <= 6) s += 30;
-      if (errs > 0 && s > 0) s += Math.min(20, errs * 0.4);
-      return s;
-    },
-    () => 'Paciencia en Reserva',
-    (_p, errs) => `Presión directa durante sesión (${errs} errores registrados)`,
-  );
-
-  const weirdest = pickBest(
-    'weirdest',
-    p => {
-      let s = 0;
-      if (/(confetti|easter egg|huya|ascii|vidrio|desde cero|30\s+variantes|25\s+variantes)/i.test(p.text)) s += 80;
-      if (p.text.length === 1) s += 65;
-      return s;
-    },
-    () => 'Side-Quest Inesperado',
-    p => `Desvío fuera de guion (${p.chars} caracteres)`,
-  );
-
-  const rawList = [worst, funniest, impatient, weirdest].filter((x): x is PromptSuspect => Boolean(x));
-  const seen = new Set<string>();
-  const suspects = rawList.filter(item => {
-    const k = `${item.category}:${item.quote.slice(0, 48)}`;
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
-
-  return { worst, funniest, impatient, weirdest, suspects };
-}
-
-interface LocalTimestamp {
-  dateStr: string;
-  monthStr: string;
-  hour: number;
-  minute: number;
-  dow: number;
-  utcMs: number;
-  localIso: string;
-}
-
-function toOffsetTime(isoStr: string | undefined, offsetHours: number): LocalTimestamp | null {
-  if (!isoStr) return null;
-  const d = new Date(isoStr);
-  if (Number.isNaN(d.getTime())) return null;
-  const utcMs = d.getTime();
-  const shifted = new Date(utcMs + offsetHours * 3600 * 1000);
-  const sign = offsetHours >= 0 ? '+' : '-';
-  const absH = String(Math.abs(offsetHours)).padStart(2, '0');
-  return {
-    dateStr: shifted.toISOString().slice(0, 10),
-    monthStr: shifted.toISOString().slice(0, 7),
-    hour: shifted.getUTCHours(),
-    minute: shifted.getUTCMinutes(),
-    dow: shifted.getUTCDay(),
-    utcMs,
-    localIso: shifted.toISOString().replace('Z', `${sign}${absH}:00`),
-  };
-}
-
-function cleanUserPrompt(raw: string | undefined): string {
-  if (!raw) return '';
-  let text = String(raw);
-  const ur = text.match(/<user_request>\s*([\s\S]*?)\s*<\/user_request>/i);
-  if (ur) text = ur[1];
-  else {
-    text = text
-      .replace(/<ADDITIONAL_METADATA>[\s\S]*$/i, '')
-      .replace(/<USER_SETTINGS_CHANGE>[\s\S]*$/i, '')
-      .replace(/<\/?USER_REQUEST>/gi, '');
-  }
-  return text
-    .replace(/<t3_code_instructions>[\s\S]*?<\/t3_code_instructions>/gi, '')
-    .replace(/<runtime_info>[\s\S]*?<\/runtime_info>/gi, '')
-    .trim();
-}
-
-function countWords(str: string): number {
-  const cleaned = str.replace(/```[\s\S]*?```/g, ' ').trim();
-  return cleaned ? cleaned.split(/\s+/).filter(Boolean).length : 0;
-}
-
-interface SummaryRow {
-  conversation_id: string;
-  title?: string;
-  preview?: string;
-  step_count?: number;
-  parent_conversation_id?: string | null;
-}
-
-function readSummaryDb(dbPath: string): Map<string, SummaryRow> {
-  if (!fs.existsSync(dbPath)) return new Map();
-  const db = new DatabaseSync(dbPath, { readOnly: true });
-  const rows = db
-    .prepare('SELECT conversation_id, title, preview, step_count, parent_conversation_id FROM conversation_summaries')
-    .all() as unknown as SummaryRow[];
-  db.close();
-  return new Map(rows.map(r => [r.conversation_id, r]));
-}
-
+const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
 export interface ExtractOptions {
   homeDir?: string;
+  environment?: string;
+  year?: number;
+  timezone?: string;
   utcOffsetHours?: number;
   timezoneLabel?: string;
   anonymousMode?: boolean;
 }
+interface Event {
+  id: string; conversation: string; platform: string; timestamp: string;
+  kind: 'user' | 'assistant' | 'tool' | 'error'; text?: string; tool?: string; child?: boolean;
+}
+interface Stamp { day: string; month: string; hour: number; dow: number }
+
+/** Conservative filter for injected context and machine-originated messages. */
+export function humanText(text: string): string {
+  const value = text.trim();
+  if (/^(<environment_context>|<permissions instructions>|<turn_aborted>|<task-notification>|<system-reminder>|<command-name>|<local-command|<user_instructions>|# AGENTS\.md|\[T3 Code:|Delegated task |Message Type:|You are a.*agent)/i.test(value)) return '';
+  return value;
+}
+function files(dir: string, extension: string): string[] {
+  if (!fs.existsSync(dir)) return [];
+  const result: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) result.push(...files(full, extension));
+    else if (entry.isFile() && entry.name.endsWith(extension)) result.push(full);
+  }
+  return result;
+}
+function contentText(content: any): string {
+  return typeof content === 'string' ? content : Array.isArray(content)
+    ? content.filter(b => b.type === 'text' || b.type === 'input_text' || b.type === 'output_text').map(b => b.text || '').join('\n') : '';
+}
+const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 
 export function extractLocalWrapped(options: ExtractOptions = {}): WrappedPayload {
-  const homeDir = options.homeDir || os.homedir();
-  const offsetHours = options.utcOffsetHours ?? -4;
-  const tzLabel = options.timezoneLabel || `UTC${offsetHours >= 0 ? `+${offsetHours}` : offsetHours}`;
-
-  const agyMeta = readSummaryDb(path.join(homeDir, '.gemini', 'antigravity', 'conversation_summaries.db'));
-  const acpBase = findT3AcpBase(homeDir);
-  const acpMeta = acpBase ? readSummaryDb(path.join(acpBase, 'conversation_summaries.db')) : new Map<string, SummaryRow>();
-
-  const nativeToT3 = new Map<string, string>();
-  const t3MaxTokens = new Map<string, number>();
-  const t3Threads = new Map<string, { title: string; isSubagent: boolean }>();
-  const t3PromptsByThread = new Map<string, Array<{ text: string; createdAt: string }>>();
-  const modelStats: Record<string, { runs: number; completed: number; failed: number; interrupted: number; cancelled: number; durationMs: number }> = {};
-  let t3RunsCount = 0;
-  let totalT3DurationMs = 0;
-  const dailyChaos: Record<string, { date: string; errorMessage: number; statusError: number; t3Failed: number; t3Interrupted: number; total: number }> = {};
-
-  const ensureChaosDay = (d: string) => {
-    if (!dailyChaos[d]) dailyChaos[d] = { date: d, errorMessage: 0, statusError: 0, t3Failed: 0, t3Interrupted: 0, total: 0 };
-    return dailyChaos[d];
+  const home = options.homeDir || os.homedir();
+  const timezone = options.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const year = options.year ?? new Date().getFullYear();
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new Error('El año debe estar entre 2000 y 2100.');
+  const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
+  const stamp = (timestamp: string): Stamp | null => {
+    const date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())) return null;
+    const parts = Object.fromEntries(formatter.formatToParts(date).map(p => [p.type, p.value]));
+    if (Number(parts.year) !== year) return null;
+    const day = `${parts.year}-${parts.month}-${parts.day}`;
+    return { day, month: day.slice(0, 7), hour: Number(parts.hour), dow: new Date(`${day}T12:00:00Z`).getUTCDay() };
   };
+  const sources: NonNullable<WrappedPayload['coverage']>['sources'] = [];
+  const warnings: string[] = [];
+  const events: Event[] = [];
+  const nativeToT3 = new Map<string, string>();
+  const children = new Set<string>();
+  const seen = new Set<string>();
+  let excludedRecords = 0;
+  const add = (event: Event) => {
+    if (!stamp(event.timestamp)) { excludedRecords++; return; }
+    if (seen.has(event.id)) return;
+    seen.add(event.id);
+    events.push(event);
+  };
+  const models: WrappedPayload['pro']['t3Models'] = {};
+  let runs = 0, runMinutes = 0;
+  const runIndex: NonNullable<WrappedPayload['runIndex']> = [];
+  const t3Path = path.join(home, '.t3', 'userdata', 'statev2.sqlite');
+  if (fs.existsSync(t3Path)) {
+    let db: InstanceType<typeof DatabaseSync> | undefined;
+    try {
+      db = new DatabaseSync(t3Path, { readOnly: true });
+      for (const row of db.prepare('SELECT thread_id, payload_json FROM orchestration_v2_projection_threads').all() as any[]) {
+        const p = JSON.parse(row.payload_json);
+        if (p.lineage?.parentThreadId || /thread:(subagent|delegated-task):/.test(row.thread_id)) children.add(row.thread_id);
+        if (row.thread_id.startsWith('import:')) nativeToT3.set(row.thread_id.split(':').slice(2).join(':'), row.thread_id);
+      }
+      for (const row of db.prepare('SELECT thread_id, payload_json FROM orchestration_v2_projection_provider_threads').all() as any[]) {
+        const p = JSON.parse(row.payload_json);
+        if (p.nativeThreadRef?.nativeId) nativeToT3.set(p.nativeThreadRef.nativeId, row.thread_id);
+      }
+      for (const row of db.prepare("SELECT message_id, thread_id, created_at, payload_json FROM orchestration_v2_projection_messages WHERE role='user'").all() as any[]) {
+        const p = JSON.parse(row.payload_json);
+        if (p.createdBy !== 'user' || children.has(row.thread_id)) continue;
+        const text = humanText(p.text || '');
+        if (!text || !stamp(row.created_at)) continue;
+        add({ id: `t3:${row.message_id}`, conversation: row.thread_id, platform: 'T3 Code', kind: 'user', timestamp: row.created_at, text });
+      }
+      for (const row of db.prepare('SELECT run_id,status,requested_at,completed_at,payload_json FROM orchestration_v2_projection_runs').all() as any[]) {
+        if (!stamp(row.requested_at)) continue;
+        const p = JSON.parse(row.payload_json);
+        const model = p.modelSelection?.model || 'Modelo no registrado';
+        const m = models[model] ||= { runs: 0, completed: 0, failed: 0, interrupted: 0, cancelled: 0, durationMs: 0 };
+        runs++; m.runs++;
+        if (['completed', 'failed', 'interrupted', 'cancelled'].includes(row.status)) m[row.status as 'completed']++;
+        const duration = new Date(row.completed_at).getTime() - new Date(row.requested_at).getTime();
+        if (row.completed_at && duration > 0) { m.durationMs += duration; runMinutes += duration / 60000; }
+        runIndex.push({ id: hash(row.run_id).slice(0,32), model, status: row.status, durationMs: row.completed_at && duration > 0 ? duration : 0 });
+      }
+      sources.push({ name: 'T3 Code', status: 'included', files: 1, note: 'Prompts humanos explícitos; modelos y estados de ejecuciones. Los pasos se completan con logs nativos disponibles.' });
+    } catch {
+      warnings.push('T3: esquema no compatible o archivo ilegible; los resultados pueden ser parciales.');
+      sources.push({ name: 'T3 Code', status: 'error', files: 1, note: 'No se pudo completar la lectura de SQLite.' });
+    } finally { db?.close(); }
+  } else sources.push({ name: 'T3 Code', status: 'missing', files: 0, note: 'Sin base local.' });
 
-  const t3DbPath = path.join(homeDir, '.t3', 'userdata', 'statev2.sqlite');
-  if (fs.existsSync(t3DbPath)) {
-    const t3Db = new DatabaseSync(t3DbPath, { readOnly: true });
-    const ptRows = t3Db.prepare('SELECT thread_id, payload_json FROM orchestration_v2_projection_provider_threads').all() as unknown as Array<{ thread_id: string; payload_json: string }>;
-    for (const pt of ptRows) {
-      try {
-        const p = JSON.parse(pt.payload_json);
-        const nid = p.nativeThreadRef?.nativeId;
-        if (nid) nativeToT3.set(nid, pt.thread_id);
-        if (p.contextUsage?.usedTokens) {
-          t3MaxTokens.set(pt.thread_id, Math.max(t3MaxTokens.get(pt.thread_id) || 0, p.contextUsage.usedTokens));
-        }
-      } catch {}
+  const readLines = (file: string): any[] => {
+    const rows: any[] = [];
+    for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+      if (!line.trim()) continue;
+      try { rows.push(JSON.parse(line)); } catch { excludedRecords++; }
     }
-
-    const turnRows = t3Db.prepare('SELECT thread_id, payload_json FROM orchestration_v2_projection_provider_turns').all() as unknown as Array<{ thread_id: string; payload_json: string }>;
-    for (const tr of turnRows) {
-      try {
-        const p = JSON.parse(tr.payload_json);
-        const nid = p.nativeTurnRef?.nativeId?.split(':')?.[0];
-        if (nid && !nativeToT3.has(nid)) nativeToT3.set(nid, tr.thread_id);
-      } catch {}
-    }
-
-    const thRows = t3Db.prepare('SELECT thread_id, title, payload_json FROM orchestration_v2_projection_threads').all() as unknown as Array<{ thread_id: string; title: string; payload_json: string }>;
-    for (const th of thRows) {
-      let isSubagent = th.thread_id.startsWith('thread:delegated-task:') || th.thread_id.startsWith('thread:subagent:');
-      try {
-        const p = JSON.parse(th.payload_json);
-        if (p.lineage?.relationshipToParent === 'subagent') isSubagent = true;
-      } catch {}
-      t3Threads.set(th.thread_id, { title: th.title || '', isSubagent });
-    }
-
-    const msgRows = t3Db.prepare("SELECT thread_id, created_at, payload_json FROM orchestration_v2_projection_messages WHERE role = 'user'").all() as unknown as Array<{ thread_id: string; created_at: string; payload_json: string }>;
-    for (const m of msgRows) {
-      try {
-        const p = JSON.parse(m.payload_json);
-        if (p.createdBy !== 'user') continue;
-        const arr = t3PromptsByThread.get(m.thread_id) || [];
-        arr.push({ text: (p.text || '').trim(), createdAt: m.created_at });
-        t3PromptsByThread.set(m.thread_id, arr);
-      } catch {}
-    }
-
-    const runRows = t3Db.prepare('SELECT status, requested_at, completed_at, payload_json FROM orchestration_v2_projection_runs').all() as unknown as Array<{ status: string; requested_at: string; completed_at: string; payload_json: string }>;
-    t3RunsCount = runRows.length;
-    for (const r of runRows) {
-      let model = 'unknown';
-      try { model = JSON.parse(r.payload_json)?.modelSelection?.model || 'unknown'; } catch {}
-      if (!modelStats[model]) modelStats[model] = { runs: 0, completed: 0, failed: 0, interrupted: 0, cancelled: 0, durationMs: 0 };
-      modelStats[model].runs++;
-      if (r.status === 'completed') modelStats[model].completed++;
-      else if (r.status === 'failed') modelStats[model].failed++;
-      else if (r.status === 'interrupted') modelStats[model].interrupted++;
-      else if (r.status === 'cancelled') modelStats[model].cancelled++;
-
-      const ts = toOffsetTime(r.requested_at, offsetHours);
-      if (ts && (r.status === 'failed' || r.status === 'interrupted')) {
-        const dc = ensureChaosDay(ts.dateStr);
-        if (r.status === 'failed') dc.t3Failed++;
-        else dc.t3Interrupted++;
-        dc.total++;
-      }
-
-      if (r.requested_at && r.completed_at) {
-        const dur = new Date(r.completed_at).getTime() - new Date(r.requested_at).getTime();
-        if (dur > 0 && dur < 3600 * 1000 * 4) {
-          totalT3DurationMs += dur;
-          modelStats[model].durationMs += dur;
-        }
-      }
-    }
-    t3Db.close();
-  }
-
-  const brainSources = [
-    { platform: 'Antigravity IDE', key: 'ide', dir: path.join(homeDir, '.gemini', 'antigravity-ide', 'brain') },
-    { platform: 'Antigravity Desktop', key: 'agy', dir: path.join(homeDir, '.gemini', 'antigravity', 'brain') },
-    { platform: 'Antigravity CLI', key: 'cli', dir: path.join(homeDir, '.gemini', 'antigravity-cli', 'brain') },
-    ...(acpBase ? [{ platform: 'T3 Code', key: 'acp', dir: path.join(acpBase, 'brain') }] : []),
-  ];
-
-  interface ConvEntry {
-    id: string;
-    platform: string;
-    isSubagent: boolean;
-    isImageGen: boolean;
-    t3ThreadId: string | null;
-    title: string;
-    stepsByKey: Map<string, Record<string, unknown>>;
-    mdArtifacts: number;
-    imgArtifacts: number;
-  }
-
-  const convMap = new Map<string, ConvEntry>();
-  for (const src of brainSources) {
-    if (!fs.existsSync(src.dir)) continue;
-    for (const id of fs.readdirSync(src.dir)) {
-      if (!/^[0-9a-f-]{36}$/i.test(id)) continue;
-      const convDir = path.join(src.dir, id);
-      const fp1 = path.join(convDir, '.system_generated', 'logs', 'transcript_full.jsonl');
-      const fp2 = path.join(convDir, '.system_generated', 'logs', 'transcript.jsonl');
-      const fp = fs.existsSync(fp1) ? fp1 : fs.existsSync(fp2) ? fp2 : null;
-      if (!fp) continue;
-      const lines = fs.readFileSync(fp, 'utf8').split('\n').filter(Boolean);
-      if (!lines.length) continue;
-
-      const steps: Array<Record<string, unknown>> = [];
-      for (const l of lines) {
-        try { steps.push(JSON.parse(l)); } catch {}
-      }
-      if (!steps.length) continue;
-
-      const meta = src.key === 'acp' ? acpMeta.get(id) : (agyMeta.get(id) || acpMeta.get(id));
-      const firstTxt = String(steps[0]?.content || '');
-      if (src.key === 'acp' && !nativeToT3.has(id)) {
-        if (!meta?.parent_conversation_id && steps.length <= 2 && (firstTxt.includes('Generate a title') || meta?.title === '{')) continue;
-      }
-      const isImageGen =
-        src.key === 'acp' &&
-        !nativeToT3.has(id) &&
-        !meta?.parent_conversation_id &&
-        firstTxt.includes('<USER_REQUEST>\nGenerate ') &&
-        !firstTxt.includes('<t3_code_instructions>');
-
-      const t3Id = nativeToT3.get(id) || null;
-      const t3Info = t3Id ? t3Threads.get(t3Id) : undefined;
-      const isSubagent = Boolean(meta?.parent_conversation_id) || Boolean(t3Info?.isSubagent) || isImageGen;
-      const canonicalId = t3Id || id;
-
-      let md = 0;
-      let img = 0;
-      for (const f of fs.readdirSync(convDir)) {
-        if (f.endsWith('.md') && !f.endsWith('.resolved.md')) md++;
-        if (/\.(png|jpg|jpeg|webp|gif)$/i.test(f)) img++;
-      }
-
-      if (!convMap.has(canonicalId)) {
-        convMap.set(canonicalId, {
-          id: canonicalId,
-          platform: t3Id ? 'T3 Code' : src.platform,
-          isSubagent,
-          isImageGen,
-          t3ThreadId: t3Id,
-          title: t3Info?.title || meta?.title || '',
-          stepsByKey: new Map(),
-          mdArtifacts: md,
-          imgArtifacts: img,
-        });
-      } else {
-        const cur = convMap.get(canonicalId)!;
-        cur.mdArtifacts += md;
-        cur.imgArtifacts += img;
-      }
-
-      const entry = convMap.get(canonicalId)!;
-      for (const s of steps) {
-        const k = `${id}|${s.step_index ?? ''}|${s.created_at ?? ''}|${s.type ?? ''}`;
-        if (!entry.stepsByKey.has(k)) entry.stepsByKey.set(k, s);
-      }
-    }
-  }
-
-  const hourlyPrompts = new Array<number>(24).fill(0);
-  const dowPrompts = new Array<number>(7).fill(0);
-  const dailyStats: Record<string, { prompts: number; steps: number; toolCalls: number }> = {};
-  const monthlyStats: Record<string, { prompts: number; steps: number; toolCalls: number; activeDays: Set<string> }> = {};
-  const platformStats: Record<string, { rootConvs: number; subagents: number; prompts: number; steps: number; toolCalls: number }> = {};
-  const toolCounts: Record<string, number> = {};
-  const humanPrompts: Array<{ text: string; words: number; chars: number; convId: string; title: string; dateStr: string; localIso: string }> = [];
-  const topConvs: Array<{ id: string; platform: string; title: string; stepCount: number; userPrompts: number; toolCalls: number; errorMessages: number; statusErrors: number; isSubagent: boolean }> = [];
-
-  let totalSteps = 0;
-  let totalPlanner = 0;
-  let totalTools = 0;
-  let totalErrors = 0;
-  let totalStatusErrors = 0;
-  let totalAiOutWords = 0;
-  let totalThinkWords = 0;
-  let totalMd = 0;
-  let totalImg = 0;
-  let activeDurationMs = 0;
-  const countedT3 = new Set<string>();
-
-  for (const c of convMap.values()) {
-    const steps = [...c.stepsByKey.values()];
-    totalMd += c.mdArtifacts;
-    totalImg += c.imgArtifacts;
-    if (!platformStats[c.platform]) platformStats[c.platform] = { rootConvs: 0, subagents: 0, prompts: 0, steps: 0, toolCalls: 0 };
-    const pStat = platformStats[c.platform];
-    if (c.isSubagent) pStat.subagents++;
-    else pStat.rootConvs++;
-
-    if (c.t3ThreadId) countedT3.add(c.t3ThreadId);
-
-    let convPrompts = 0;
-    let convTools = 0;
-    let convErr = 0;
-    let convStatErr = 0;
-    let prevModelMs: number | null = null;
-
-    for (const s of steps) {
-      totalSteps++;
-      pStat.steps++;
-      const ts = toOffsetTime(s.created_at as string | undefined, offsetHours);
-      if (ts) {
-        if (!dailyStats[ts.dateStr]) dailyStats[ts.dateStr] = { prompts: 0, steps: 0, toolCalls: 0 };
-        dailyStats[ts.dateStr].steps++;
-        if (!monthlyStats[ts.monthStr]) monthlyStats[ts.monthStr] = { prompts: 0, steps: 0, toolCalls: 0, activeDays: new Set() };
-        monthlyStats[ts.monthStr].steps++;
-        monthlyStats[ts.monthStr].activeDays.add(ts.dateStr);
-
-        if (s.type === 'USER_INPUT') prevModelMs = ts.utcMs;
-        else if (s.source === 'MODEL' && prevModelMs !== null) {
-          const gap = ts.utcMs - prevModelMs;
-          if (gap > 0 && gap <= 15 * 60 * 1000) activeDurationMs += gap;
-          prevModelMs = ts.utcMs;
-        }
-      }
-
-      if (s.type === 'PLANNER_RESPONSE') totalPlanner++;
-      if (s.type === 'ERROR_MESSAGE') {
-        totalErrors++;
-        convErr++;
-        if (ts) {
-          const dc = ensureChaosDay(ts.dateStr);
-          dc.errorMessage++;
-          dc.total++;
-        }
-      }
-      if (s.status === 'ERROR') {
-        totalStatusErrors++;
-        convStatErr++;
-        if (ts) {
-          const dc = ensureChaosDay(ts.dateStr);
-          dc.statusError++;
-          dc.total++;
-        }
-      }
-      if (typeof s.thinking === 'string') totalThinkWords += countWords(s.thinking);
-      if (s.source === 'MODEL' && typeof s.content === 'string') totalAiOutWords += countWords(s.content);
-
-      if (Array.isArray(s.tool_calls)) {
-        for (const tc of s.tool_calls as Array<{ name?: string }>) {
-          const tn = tc.name || 'unknown';
-          toolCounts[tn] = (toolCounts[tn] || 0) + 1;
-          totalTools++;
-          convTools++;
-          pStat.toolCalls++;
-          if (ts) {
-            dailyStats[ts.dateStr].toolCalls++;
-            monthlyStats[ts.monthStr].toolCalls++;
+    return rows;
+  };
+  const nativeEvent = (e: Event, nativeId: string) => {
+    const t3 = nativeToT3.get(nativeId);
+    const conversation = t3 || nativeId;
+    if (e.kind === 'user' && (e.child || children.has(conversation))) return;
+    add({ ...e, conversation, platform: t3 ? 'T3 Code' : e.platform, child: e.child || children.has(conversation) });
+  };
+  for (const [name, dir] of [['Claude Code', path.join(home, '.claude', 'projects')], ['Codex', path.join(home, '.codex', 'sessions')]] as const) {
+    let count = 0, errors = 0;
+    try {
+      const logs = files(dir, '.jsonl'); count = logs.length;
+      for (const file of logs) {
+        try {
+          const rows = readLines(file);
+          const metas = rows.filter(r => r.type === 'session_meta').map(r => r.payload);
+          const codexId = metas[0]?.id || metas[0]?.session_id || path.basename(file);
+          const completedToolTypes = ['CommandExecution', 'McpToolCall', 'FileChange', 'ImageView'];
+          const hasCompletedTools = rows.some(r => r.type === 'event_msg' && r.payload?.type === 'item_completed' && completedToolTypes.includes(r.payload?.item?.type));
+          const child = metas.some(m => m.parent_thread_id || typeof m.source === 'object' && m.source?.subagent);
+          for (const row of rows) {
+            const nativeId = name === 'Claude Code' ? row.sessionId || path.basename(file) : codexId;
+            const timestamp = row.timestamp;
+            if (!timestamp) continue;
+            const base = { conversation: nativeId, platform: name, timestamp, child: child || row.isSidechain === true };
+            if (name === 'Claude Code') {
+              const content = row.message?.content;
+              const text = contentText(content);
+              const id = row.uuid || hash(JSON.stringify([nativeId, timestamp, content]));
+              if (row.type === 'user') {
+                const origin = row.origin?.kind;
+                if ((!origin || origin === 'human') && !row.isMeta && row.promptSource !== 'system' && humanText(text)) {
+                  nativeEvent({ ...base, id: `claude:${id}`, kind: 'user', text }, nativeId);
+                }
+                // Tool results are not human prompts, and are not new tool calls.
+                if (Array.isArray(content)) for (const b of content) if (b.type === 'tool_result' && b.is_error) {
+                  nativeEvent({ ...base, id: `claude:error:${b.tool_use_id || id}`, kind: 'error' }, nativeId);
+                }
+              } else if (row.type === 'assistant') {
+                if (text) nativeEvent({ ...base, id: `claude:${id}`, kind: 'assistant', text }, nativeId);
+                if (Array.isArray(content)) for (const b of content) if (b.type === 'tool_use') {
+                  nativeEvent({ ...base, id: `claude:tool:${b.id || id}`, kind: 'tool', tool: b.name }, nativeId);
+                }
+              }
+            } else if (row.type === 'event_msg' && row.payload?.type === 'item_completed' && completedToolTypes.includes(row.payload.item?.type)) {
+              const item = row.payload.item;
+              const id = item.id || hash(JSON.stringify([nativeId, timestamp, item.type]));
+              nativeEvent({ ...base, id: `codex:tool:${id}`, kind: 'tool', tool: item.tool || item.type }, nativeId);
+              if (item.status === 'failed' || item.result?.isError || typeof item.exit_code === 'number' && item.exit_code !== 0) nativeEvent({ ...base, id: `codex:error:${id}`, kind: 'error' }, nativeId);
+            } else if (row.type === 'response_item') {
+              const p = row.payload || {};
+              const id = p.id || p.call_id || hash(JSON.stringify([nativeId, timestamp, p]));
+              if (p.type === 'message') {
+                const text = contentText(p.content);
+                if (p.role === 'user' && humanText(text)) nativeEvent({ ...base, id: `codex:${id}`, kind: 'user', text }, nativeId);
+                else if (p.role === 'assistant' && text) nativeEvent({ ...base, id: `codex:${id}`, kind: 'assistant', text }, nativeId);
+              } else if (!hasCompletedTools && (p.type === 'function_call' || p.type === 'custom_tool_call')) {
+                nativeEvent({ ...base, id: `codex:tool:${id}`, kind: 'tool', tool: p.name }, nativeId);
+              }
+            }
           }
-        }
+        } catch { errors++; }
       }
+    } catch { errors++; }
+    sources.push({ name, status: errors ? 'error' : count ? 'included' : 'missing', files: count, note: errors ? `${errors} archivos no legibles; lectura parcial.` : 'Logs locales. Se excluyen subagentes de los prompts humanos y se priorizan los prompts de T3 en sesiones enlazadas.' });
+    if (errors) warnings.push(`${name}: algunos archivos no se pudieron leer.`);
+  }
 
-      if (!c.t3ThreadId && !c.isSubagent && s.type === 'USER_INPUT' && s.source === 'USER_EXPLICIT') {
-        const cleaned = sanitizeText(cleanUserPrompt(s.content as string | undefined));
-        if (cleaned) {
-          convPrompts++;
-          pStat.prompts++;
-          if (ts) {
-            hourlyPrompts[ts.hour]++;
-            dowPrompts[ts.dow]++;
-            dailyStats[ts.dateStr].prompts++;
-            monthlyStats[ts.monthStr].prompts++;
+  const acp = findT3AcpBase(home);
+  const brains = ['antigravity', 'antigravity-ide', 'antigravity-cli'].map(n => ({ name: n, dir: path.join(home, '.gemini', n, 'brain') }));
+  if (acp) brains.push({ name: 'T3 Antigravity', dir: path.join(acp, 'brain') });
+  for (const source of brains) {
+    let count = 0, errors = 0;
+    if (fs.existsSync(source.dir)) {
+      try {
+        for (const entry of fs.readdirSync(source.dir, { withFileTypes: true })) {
+          if (!entry.isDirectory()) continue;
+          const logdir = path.join(source.dir, entry.name, '.system_generated', 'logs');
+          const file = ['transcript_full.jsonl', 'transcript.jsonl'].map(f => path.join(logdir, f)).find(f => fs.existsSync(f));
+          if (!file) continue;
+          count++;
+          try {
+            const rows = readLines(file);
+            const summaryPath = path.join(source.dir, '..', 'conversation_summaries.db');
+            let child = false;
+            if (fs.existsSync(summaryPath)) {
+              let db: InstanceType<typeof DatabaseSync> | undefined;
+              try { db = new DatabaseSync(summaryPath, { readOnly: true }); child = !!(db.prepare('SELECT parent_conversation_id FROM conversation_summaries WHERE conversation_id=?').get(entry.name) as any)?.parent_conversation_id; } catch { warnings.push(`${source.name}: no se pudo determinar la jerarquía de sesiones.`); } finally { db?.close(); }
+            }
+            for (const s of rows) {
+              const id = `${entry.name}:${s.step_index}:${s.created_at}:${s.type}`;
+              const base = { id, conversation: entry.name, platform: source.name, timestamp: s.created_at, child };
+              const raw = String(s.content || '');
+              const text = (raw.match(/<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/i)?.[1] || raw.replace(/<ADDITIONAL_METADATA>[\s\S]*$/i, '')).trim();
+              if (s.type === 'USER_INPUT' && s.source === 'USER_EXPLICIT' && humanText(text)) nativeEvent({ ...base, kind: 'user', text }, entry.name);
+              else if (s.type === 'ERROR_MESSAGE' || s.status === 'ERROR') nativeEvent({ ...base, kind: 'error' }, entry.name);
+              else if (s.type === 'PLANNER_RESPONSE') nativeEvent({ ...base, kind: 'assistant', text }, entry.name);
+              for (const [i, tool] of (s.tool_calls || []).entries()) nativeEvent({ ...base, id: `${id}:tool:${i}`, kind: 'tool', tool: tool.name }, entry.name);
+            }
+          } catch { errors++; }
+        }
+      } catch { errors++; }
+    }
+    sources.push({ name: source.name, status: errors ? 'error' : count ? 'included' : 'missing', files: count, note: 'Transcripciones locales; errores contados una sola vez por paso.' });
+  }
+  // Gemini CLI (.gemini/tmp/**/chats/session-*.jsonl or session-*.json)
+  const geminiTmpDir = path.join(home, '.gemini', 'tmp');
+  if (fs.existsSync(geminiTmpDir)) {
+    let gFiles = 0, gErrors = 0;
+    try {
+      const sessionFiles = [...files(geminiTmpDir, '.jsonl'), ...files(geminiTmpDir, '.json')].filter(
+        f => /\/chats\/session-/.test(f.replace(/\\/g, '/')) || /session-[^/]+\.jsonl?$/i.test(f)
+      );
+      gFiles = sessionFiles.length;
+      for (const file of sessionFiles) {
+        try {
+          const raw = fs.readFileSync(file, 'utf8').trim();
+          if (!raw) continue;
+          let rows: any[] = [];
+          if (file.endsWith('.jsonl')) {
+            rows = readLines(file);
+          } else {
+            const parsed = JSON.parse(raw);
+            rows = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.messages) ? parsed.messages : [];
           }
-          humanPrompts.push({
-            text: cleaned,
-            words: countWords(cleaned),
-            chars: cleaned.length,
-            convId: c.id,
-            title: c.title || cleaned.slice(0, 50),
-            dateStr: ts?.dateStr || '',
-            localIso: ts?.localIso || '',
-          });
-        }
+          const convId = path.basename(file);
+          for (const [idx, msg] of rows.entries()) {
+            const ts = msg?.timestamp || msg?.createdAt;
+            if (!ts) continue;
+            const id = `gemini:${convId}:${msg.id || idx}`;
+            const text = contentText(msg.content);
+            if (msg.type === 'user' && humanText(text)) {
+              add({ id, conversation: convId, platform: 'Gemini CLI', kind: 'user', timestamp: String(ts), text });
+            } else if ((msg.type === 'gemini' || msg.type === 'model' || msg.type === 'assistant') && text) {
+              add({ id, conversation: convId, platform: 'Gemini CLI', kind: 'assistant', timestamp: String(ts), text });
+            } else if (msg.type === 'error' || msg.error) {
+              add({ id: `${id}:err`, conversation: convId, platform: 'Gemini CLI', kind: 'error', timestamp: String(ts) });
+            }
+            for (const [tIdx, tool] of ((msg.toolCalls as any[]) || []).entries()) {
+              add({ id: `${id}:tool:${tool?.id || tIdx}`, conversation: convId, platform: 'Gemini CLI', kind: 'tool', timestamp: String(ts), tool: tool?.name });
+            }
+          }
+        } catch { gErrors++; }
       }
-    }
-
-    if (c.t3ThreadId && !c.isSubagent) {
-      for (const m of t3PromptsByThread.get(c.t3ThreadId) || []) {
-        const cleaned = sanitizeText(m.text);
-        if (!cleaned) continue;
-        convPrompts++;
-        pStat.prompts++;
-        const ts = toOffsetTime(m.createdAt, offsetHours);
-        if (ts) {
-          hourlyPrompts[ts.hour]++;
-          dowPrompts[ts.dow]++;
-          if (!dailyStats[ts.dateStr]) dailyStats[ts.dateStr] = { prompts: 0, steps: 0, toolCalls: 0 };
-          dailyStats[ts.dateStr].prompts++;
-          if (!monthlyStats[ts.monthStr]) monthlyStats[ts.monthStr] = { prompts: 0, steps: 0, toolCalls: 0, activeDays: new Set() };
-          monthlyStats[ts.monthStr].prompts++;
-          monthlyStats[ts.monthStr].activeDays.add(ts.dateStr);
-        }
-        humanPrompts.push({
-          text: cleaned,
-          words: countWords(cleaned),
-          chars: cleaned.length,
-          convId: c.id,
-          title: c.title || cleaned.slice(0, 50),
-          dateStr: ts?.dateStr || '',
-          localIso: ts?.localIso || '',
-        });
-      }
-    }
-
-    topConvs.push({
-      id: c.id,
-      platform: c.platform,
-      title: c.title || '(Sin título)',
-      stepCount: steps.length,
-      userPrompts: convPrompts,
-      toolCalls: convTools,
-      errorMessages: convErr,
-      statusErrors: convStatErr,
-      isSubagent: c.isSubagent,
-    });
+    } catch { gErrors++; }
+    sources.push({ name: 'Gemini CLI', status: gErrors ? 'error' : gFiles ? 'included' : 'missing', files: gFiles, note: 'Sesiones de ~/.gemini/tmp/**/chats/.' });
+    if (gErrors) warnings.push('Gemini CLI: algunos archivos de sesión no se pudieron leer.');
+  } else {
+    sources.push({ name: 'Gemini CLI', status: 'missing', files: 0, note: 'Sin sesiones locales.' });
   }
 
-  const activeDaysSorted = Object.keys(dailyStats).sort();
-  let maxStreak = 0;
-  let curStreak = 0;
-  let prevMs: number | null = null;
-  for (const d of activeDaysSorted) {
-    const ms = new Date(`${d}T00:00:00Z`).getTime();
-    curStreak = prevMs !== null && ms - prevMs === 86400000 ? curStreak + 1 : 1;
-    if (curStreak > maxStreak) maxStreak = curStreak;
-    prevMs = ms;
+  // Cursor (state.vscdb -> cursorDiskKV composerData:* & bubbleId:*)
+  const cursorDbs = findCursorDbPaths(home);
+  if (cursorDbs.length) {
+    let cFiles = 0, cErrors = 0;
+    const toIso = (v: unknown): string | null => {
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        const d = new Date(v);
+        return Number.isNaN(d.getTime()) ? null : d.toISOString();
+      }
+      if (typeof v === 'string' && v.trim()) {
+        const d = new Date(v);
+        return Number.isNaN(d.getTime()) ? null : d.toISOString();
+      }
+      return null;
+    };
+    for (const dbPath of cursorDbs) {
+      cFiles++;
+      let db: InstanceType<typeof DatabaseSync> | undefined;
+      try {
+        db = new DatabaseSync(dbPath, { readOnly: true });
+        const hasKv = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='cursorDiskKV'").get();
+        if (!hasKv) continue;
+        const bubbles = new Map<string, any>();
+        for (const row of db.prepare("SELECT key, value FROM cursorDiskKV WHERE key LIKE 'bubbleId:%'").all() as any[]) {
+          try {
+            const val = typeof row.value === 'string' ? row.value : Buffer.from(row.value).toString('utf8');
+            bubbles.set(row.key, JSON.parse(val));
+          } catch { excludedRecords++; }
+        }
+        for (const row of db.prepare("SELECT key, value FROM cursorDiskKV WHERE key LIKE 'composerData:%'").all() as any[]) {
+          try {
+            const val = typeof row.value === 'string' ? row.value : Buffer.from(row.value).toString('utf8');
+            const comp = JSON.parse(val);
+            const composerId = comp.composerId || String(row.key).replace(/^composerData:/, '');
+            const fallbackIso = toIso(comp.createdAt || comp.lastUpdatedAt);
+            const inlineList: any[] = Array.isArray(comp.conversation)
+              ? comp.conversation
+              : Array.isArray(comp.fullConversationHeadersOnly)
+                ? comp.fullConversationHeadersOnly.map((h: any) => ({ ...h, ...(bubbles.get(`bubbleId:${composerId}:${h.bubbleId}`) || {}) }))
+                : [];
+            for (const [idx, msg] of inlineList.entries()) {
+              const iso = toIso(msg?.createdAt || msg?.timingInfo?.clientStartTime) || fallbackIso;
+              if (!iso) continue;
+              const msgId = msg?.bubbleId || `${idx}`;
+              const id = `cursor:${composerId}:${msgId}`;
+              const text = contentText(msg?.text || msg?.rawText || msg?.content);
+              if (msg?.type === 1 && humanText(text)) {
+                add({ id, conversation: composerId, platform: 'Cursor', kind: 'user', timestamp: iso, text });
+              } else if (msg?.type === 2) {
+                if (text) add({ id, conversation: composerId, platform: 'Cursor', kind: 'assistant', timestamp: iso, text });
+                if (msg?.toolFormerData?.name) {
+                  add({ id: `${id}:tool`, conversation: composerId, platform: 'Cursor', kind: 'tool', timestamp: iso, tool: msg.toolFormerData.name });
+                }
+                if (msg?.toolFormerData?.status === 'error' || msg?.error) {
+                  add({ id: `${id}:err`, conversation: composerId, platform: 'Cursor', kind: 'error', timestamp: iso });
+                }
+              }
+            }
+          } catch { excludedRecords++; }
+        }
+      } catch {
+        cErrors++;
+        warnings.push('Cursor: no se pudo leer state.vscdb completo.');
+      } finally { db?.close(); }
+    }
+    sources.push({ name: 'Cursor', status: cErrors ? 'error' : 'included', files: cFiles, note: 'Historial de Composer/Chat en state.vscdb (solo lectura).' });
+  } else {
+    sources.push({ name: 'Cursor', status: 'missing', files: 0, note: 'Sin base state.vscdb local.' });
   }
-
-  const rootConvs = topConvs.filter(c => !c.isSubagent);
-  const userWords = humanPrompts.reduce((s, p) => s + p.words, 0);
-  const rawPayload = normalizeWrappedInput({
-    schemaVersion: '1.0',
-    generatedAt: new Date().toISOString(),
-    timezone: tzLabel,
-    hostUser: path.basename(homeDir),
-    pro: {
-      dateRange: {
-        firstDate: activeDaysSorted[0] || new Date().toISOString().slice(0, 10),
-        lastDate: activeDaysSorted[activeDaysSorted.length - 1] || new Date().toISOString().slice(0, 10),
-        totalActiveDays: activeDaysSorted.length,
-        maxStreak,
-      },
-      totals: {
-        rootConversations: rootConvs.length,
-        subagentConversations: topConvs.filter(c => c.isSubagent).length,
-        humanPrompts: humanPrompts.length,
-        totalSteps,
-        plannerResponses: totalPlanner,
-        toolCalls: totalTools,
-        errorSteps: totalErrors,
-        statusErrorSteps: totalStatusErrors,
-        userWords,
-        totalAiWords: totalAiOutWords + totalThinkWords,
-        aiOutputWords: totalAiOutWords,
-        aiThinkingWords: totalThinkWords,
-        mdArtifacts: totalMd,
-        imgArtifacts: totalImg,
-        t3Runs: t3RunsCount,
-        t3RunDurationMinutes: Math.round(totalT3DurationMs / 60000),
-        activeAgentHours: +(activeDurationMs / 3600000).toFixed(1),
-        avgPromptWords: +(userWords / Math.max(1, humanPrompts.length)).toFixed(1),
-      },
-      platforms: platformStats,
-      t3Models: modelStats,
-      hourlyPrompts,
-      dowPrompts,
-      monthlySummary: Object.keys(monthlyStats)
-        .sort()
-        .map(m => ({
-          month: m,
-          prompts: monthlyStats[m].prompts,
-          steps: monthlyStats[m].steps,
-          toolCalls: monthlyStats[m].toolCalls,
-          activeDays: monthlyStats[m].activeDays.size,
-        })),
-      topConversationsBySteps: [...rootConvs].sort((a, b) => b.stepCount - a.stepCount).slice(0, 6),
-      topTools: Object.entries(toolCounts).sort((a, b) => b[1] - a[1]).slice(0, 12),
-      topicBuckets: [{ name: 'General & Builders', convs: rootConvs.length, steps: totalSteps, prompts: humanPrompts.length }],
-    },
-    chaos: {
-      scopeSummary: {
-        errorMessageSteps: totalErrors,
-        stepStatusErrorCount: totalStatusErrors,
-        t3FailedRuns: Object.values(modelStats).reduce((s, m) => s + m.failed, 0),
-        t3InterruptedRuns: Object.values(modelStats).reduce((s, m) => s + m.interrupted, 0),
-        t3ErrorItems: 0,
-        totalChaosEvents: totalErrors + totalStatusErrors,
-      },
-      worstDays: Object.values(dailyChaos).sort((a, b) => b.total - a.total).slice(0, 5),
-      worstConversations: [...rootConvs]
-        .map(c => ({ id: c.id, title: c.title, platform: c.platform, errorMessages: c.errorMessages, statusErrors: c.statusErrors, total: c.errorMessages + c.statusErrors }))
-        .sort((a, b) => b.total - a.total)
-        .slice(0, 5),
-      catchphrases: [],
-      highlights: [],
-      promptInvestigation: analyzePromptSuspects(humanPrompts, rootConvs),
-    },
+  // Native providers may replay the same prompt into another session; only collapse exact
+  // text + timestamp copies, never repeated commands at different times.
+  const promptKeys = new Set<string>();
+  const filtered = events.filter(e => {
+    if (e.kind !== 'user') return true;
+    const key = hash(`${new Date(e.timestamp).toISOString()}|${e.text?.trim()}`);
+    if (promptKeys.has(key)) return false;
+    promptKeys.add(key); return true;
   });
-
-  return sanitizePayload(rawPayload, Boolean(options.anonymousMode));
+  const hourly = Array(24).fill(0), dow = Array(7).fill(0);
+  const days = new Set<string>();
+  const months = new Map<string, { prompts: number; steps: number; toolCalls: number; days: Set<string> }>();
+  const platforms: WrappedPayload['pro']['platforms'] = {};
+  const convs = new Map<string, { id: string; platform: string; title: string; stepCount: number; userPrompts: number; toolCalls: number; child: boolean }>();
+  const tools: Record<string, number> = {}, phrases: Record<string, number> = {};
+  let prompts = 0, userWords = 0, aiWords = 0, toolCount = 0, errorCount = 0, assistants = 0;
+  for (const event of filtered) {
+    const t = stamp(event.timestamp)!;
+    const platform = platforms[event.platform] ||= { rootConvs: 0, subagents: 0, prompts: 0, steps: 0, toolCalls: 0 };
+    const m = months.get(t.month) || { prompts: 0, steps: 0, toolCalls: 0, days: new Set<string>() }; months.set(t.month, m);
+    let conv = convs.get(event.conversation);
+    if (!conv) { conv = { id: hash(event.conversation).slice(0, 16), platform: event.platform, title: `Sesión ${convs.size + 1}`, stepCount: 0, userPrompts: 0, toolCalls: 0, child: !!event.child }; convs.set(event.conversation, conv); if (conv.child) platform.subagents++; else platform.rootConvs++; }
+    conv.stepCount++; platform.steps++; m.steps++;
+    if (event.kind === 'user') {
+      prompts++; platform.prompts++; conv.userPrompts++; m.prompts++; days.add(t.day); m.days.add(t.day); hourly[t.hour]++; dow[t.dow]++;
+      userWords += event.text!.split(/\s+/).length;
+      const phrase = event.text!.toLowerCase().trim().replace(/[.!¡?¿]+$/g, '');
+      if (['sigue', 'dale', 'ok', 'gracias', 'no funciona', 'otra vez', 'hazlo', 'continúa'].includes(phrase)) phrases[phrase] = (phrases[phrase] || 0) + 1;
+    } else if (event.kind === 'tool') { toolCount++; conv.toolCalls++; platform.toolCalls++; m.toolCalls++; tools[event.tool || 'Sin nombre'] = (tools[event.tool || 'Sin nombre'] || 0) + 1; }
+    else if (event.kind === 'assistant') { assistants++; aiWords += event.text?.trim().split(/\s+/).length || 0; }
+    else errorCount++;
+  }
+  const sortedDays = [...days].sort();
+  let streak = 0, maxStreak = 0, prev = 0;
+  for (const d of sortedDays) { const n = Date.parse(d); streak = n - prev === 86400000 ? streak + 1 : 1; maxStreak = Math.max(maxStreak, streak); prev = n; }
+  warnings.push('Los totales cubren solo los registros conservados en este equipo. Ausencia de registros no significa ausencia de actividad.');
+  if (runs) warnings.push('Los modelos y estados corresponden únicamente a ejecuciones de T3; no a todo el historial nativo. Fallos de ejecución y errores de herramientas se muestran separados.');
+  if (nativeToT3.size) warnings.push('T3 y los logs nativos se enlazan por sesión. Las copias exactas de prompts con la misma fecha se cuentan una vez; copias con fechas distintas pueden no reconocerse.');
+  return sanitizePayload(normalizeWrappedInput({
+    generatedAt: new Date().toISOString(), timezone, hostUser: 'dev',
+    environment: { id: hash(`${os.hostname()}|${home}`).slice(0,32), label: options.environment || 'Mi equipo' },
+    eventIndex: filtered.map(e => {
+      const t = stamp(e.timestamp)!;
+      const phrase = e.kind === 'user' ? e.text!.toLowerCase().trim().replace(/[.!¡?¿]+$/g, '') : '';
+      const native = [...nativeToT3].find(([,tid]) => tid === e.conversation)?.[0] || e.conversation;
+      return { id: hash(e.kind === 'user' ? `${new Date(e.timestamp).toISOString()}|${e.text?.trim()}` : e.id).slice(0,32),
+        session: hash(native).slice(0,32), source: e.platform, day: t.day, hour: t.hour, kind: e.kind,
+        words: e.text?.trim().split(/\s+/).length || 0, child: !!e.child,
+        ...(e.tool ? { tool: /^[a-zA-Z0-9_.:-]{1,100}$/.test(e.tool) ? e.tool : 'otra-herramienta' } : {}),
+        ...(['sigue','dale','ok','gracias','no funciona','otra vez','hazlo','continúa'].includes(phrase) ? { phrase } : {}) };
+    }), runIndex,
+    coverage: { year, sources, warnings: [...new Set(warnings)], excludedRecords, includesText: false, method: 'Mensajes humanos filtrados; fecha local del evento; IDs nativos para deduplicar; sin contenido de prompts ni rutas en la exportación. Actividad = días con prompts humanos. Pasos = mensajes, llamadas y errores observados.' },
+    pro: {
+      dateRange: { firstDate: sortedDays[0] || '', lastDate: sortedDays.at(-1) || '', totalActiveDays: days.size, maxStreak },
+      totals: { rootConversations: [...convs.values()].filter(c => !c.child).length, subagentConversations: [...convs.values()].filter(c => c.child).length, humanPrompts: prompts, totalSteps: filtered.length, plannerResponses: assistants, toolCalls: toolCount, errorSteps: errorCount, statusErrorSteps: 0, userWords, totalAiWords: aiWords, aiOutputWords: aiWords, t3Runs: runs, t3RunDurationMinutes: Math.round(runMinutes), avgPromptWords: prompts ? Math.round(userWords / prompts) : 0 },
+      platforms, t3Models: models, hourlyPrompts: hourly, dowPrompts: dow,
+      monthlySummary: [...months.entries()].sort().map(([month, v]) => ({ month, prompts: v.prompts, steps: v.steps, toolCalls: v.toolCalls, activeDays: v.days.size })),
+      topConversationsBySteps: [...convs.values()].filter(c => !c.child).sort((a,b) => b.stepCount-a.stepCount).slice(0,6),
+      topTools: Object.entries(tools).sort((a,b)=>b[1]-a[1]).slice(0,12), topicBuckets: [],
+    },
+    chaos: { scopeSummary: { errorMessageSteps: errorCount, stepStatusErrorCount: 0, totalChaosEvents: errorCount, t3FailedRuns: Object.values(models).reduce((s,m)=>s+m.failed,0), t3InterruptedRuns: Object.values(models).reduce((s,m)=>s+m.interrupted,0) },
+      catchphrases: Object.entries(phrases).sort((a,b)=>b[1]-a[1]).map(([label,count])=>({label,count,note:'Prompt completo, normalizado a minúsculas.'})), highlights: [], worstDays: [], worstConversations: [] },
+  }), options.anonymousMode ?? true);
 }

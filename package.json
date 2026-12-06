@@ -3,7 +3,7 @@
   "license": "MIT",
   "private": true,
   "version": "0.1.0",
-  "description": "AI Wrapped — Local MCP + Multi-AI Analyzer + Spotify Aura Web Portal with PNG export and comparisons",
+  "description": "AI Wrapped \u2014 Local MCP + Multi-AI Analyzer + Spotify Aura Web Portal with PNG export and comparisons",
   "workspaces": [
     "packages/*",
     "apps/*"
@@ -11,9 +11,12 @@
   "scripts": {
     "dev": "npm --workspace @ai-wrapped/web run dev",
     "build": "npm --workspace @ai-wrapped/core run build && npm --workspace @ai-wrapped/adapters run build && npm --workspace @ai-wrapped/mcp-server run build && npm --workspace @ai-wrapped/web run build",
-    "typecheck": "npm --workspace @ai-wrapped/core run typecheck && npm --workspace @ai-wrapped/adapters run typecheck && npm --workspace @ai-wrapped/mcp-server run typecheck && npm --workspace @ai-wrapped/web run typecheck",
-    "test": "npm --workspace @ai-wrapped/core run test",
-    "mcp": "node packages/mcp-server/dist/index.js"
+    "typecheck": "npm run build:cli && npm run typecheck --workspace @ai-wrapped/web",
+    "test": "npm run test --workspace @ai-wrapped/core && npm run test --workspace @ai-wrapped/adapters",
+    "mcp": "node packages/mcp-server/dist/index.js",
+    "build:cli": "npm run build --workspace @ai-wrapped/core && npm run build --workspace @ai-wrapped/adapters && npm run build --workspace @ai-wrapped/mcp-server",
+    "wrapped": "npm run build:cli && node packages/mcp-server/dist/cli.js export",
+    "test:e2e": "npm run test:e2e --workspace @ai-wrapped/web"
   },
   "engines": {
     "node": ">=22.0.0"

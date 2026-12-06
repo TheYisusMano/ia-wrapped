@@ -25,11 +25,12 @@ server.tool(
   'get_wrapped_metrics',
   'Extrae y sanitiza métricas locales (Modo Pro + Modo Caos) sin enviar logs crudos fuera del equipo.',
   {
-    utcOffsetHours: z.number().min(-12).max(14).default(-4),
-    anonymousMode: z.boolean().default(false),
+    year: z.number().int().min(2000).max(2100).default(new Date().getFullYear()),
+    timezone: z.string().default(Intl.DateTimeFormat().resolvedOptions().timeZone),
+    anonymousMode: z.boolean().default(true),
   },
-  async ({ utcOffsetHours, anonymousMode }) => {
-    const payload = extractLocalWrapped({ utcOffsetHours, anonymousMode });
+  async ({ year, timezone, anonymousMode }) => {
+    const payload = extractLocalWrapped({ year, timezone, anonymousMode });
     const archetype = computeArchetype(payload);
     return {
       content: [
@@ -49,12 +50,13 @@ server.tool(
     webUrl: z.string().url().default('http://localhost:3000'),
     handle: z.string().min(2).max(40),
     machineLabel: z.string().min(1).max(40).default('Mi PC'),
-    anonymousMode: z.boolean().default(false),
-    includeInLeaderboard: z.boolean().default(true),
-    utcOffsetHours: z.number().min(-12).max(14).default(-4),
+    anonymousMode: z.boolean().default(true),
+    includeInLeaderboard: z.boolean().default(false),
+    year: z.number().int().min(2000).max(2100).default(new Date().getFullYear()),
+    timezone: z.string().default(Intl.DateTimeFormat().resolvedOptions().timeZone),
   },
-  async ({ webUrl, handle, machineLabel, anonymousMode, includeInLeaderboard, utcOffsetHours }) => {
-    const extracted = extractLocalWrapped({ utcOffsetHours, anonymousMode });
+  async ({ webUrl, handle, machineLabel, anonymousMode, includeInLeaderboard, year, timezone }) => {
+    const extracted = extractLocalWrapped({ year, timezone, anonymousMode });
     const cleanPayload = sanitizePayload(extracted, anonymousMode);
     const endpoint = `${webUrl.replace(/\/$/, '')}/api/submissions`;
     const res = await fetch(endpoint, {

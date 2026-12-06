@@ -125,8 +125,8 @@ export function PartyClient({
   ];
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="wrapped-tool editorial-party flex flex-col gap-6">
+      <div className="tool-heading flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">Wrapped Party · Comparativa</h1>
           <p className="text-xs font-medium text-[#c2c1d6] sm:text-sm">
@@ -152,7 +152,7 @@ export function PartyClient({
       </div>
 
       {/* Interactive Roster of Existing Users */}
-      <section className="flex flex-col gap-2.5 rounded-2xl border border-[#c5c4ff]/20 bg-[#121219] p-4">
+      <section className="tool-panel flex flex-col gap-2.5 rounded-2xl border border-[#c5c4ff]/20 bg-[#121219] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-black text-white">Usuarios existentes listos para comparar ({submissions.length})</h2>
@@ -184,7 +184,7 @@ export function PartyClient({
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate text-xs font-black text-white">@{s.handle}</span>
+                      <span className="break-all text-xs font-black text-white">@{s.handle}</span>
                       {s.isDemo ? (
                         <Badge variant="coral">Demo</Badge>
                       ) : s.verifiedMcp ? (
@@ -193,7 +193,7 @@ export function PartyClient({
                       {isA && <Badge variant="lavender">Lado A</Badge>}
                       {isB && <Badge variant="mint">Lado B</Badge>}
                     </div>
-                    <div className="truncate text-[11px] font-medium text-[#b4b2cf]">{s.machineLabel}</div>
+                    <div className="break-words text-[11px] font-medium text-[#b4b2cf]">{s.machineLabel}</div>
                   </div>
                   <span className="shrink-0 font-mono text-xs font-black text-[#c5c4ff]">{fmt(s.stats.prompts)} p.</span>
                 </div>
