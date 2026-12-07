@@ -34,6 +34,18 @@ export default async function Community() {
       notice:
         'Histories vary in source coverage. More prompts do not mean higher productivity. We do not display percentiles until at least 20 real profiles are listed.',
     },
+    pt: {
+      eyebrow: 'COMUNIDADE · PARTICIPAÇÃO VOLUNTÁRIA',
+      title: 'Histórias compartilhadas.',
+      subtitle: `${real.length} perfis publicados voluntariamente. Dados declarados: não verificamos identidade nem integridade do histórico. Demos não entram aqui.`,
+      days: 'dias',
+      viewWrapped: 'Ver Wrapped ↗',
+      emptyTitle: 'A primeira história pode ser a sua.',
+      emptyBody: 'Você não precisa publicar um perfil para baixar seus cards.',
+      createMine: 'Criar meu Wrapped ↗',
+      notice:
+        'Os históricos têm coberturas diferentes. Mais prompts não significam maior produtividade. Não exibimos percentis com menos de 20 perfis reais.',
+    },
   });
 
   return (

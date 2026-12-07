@@ -70,6 +70,38 @@ const HERO_CARDS = {
       bars: [30, 45, 52, 68, 74, 82, 90, 86, 95, 92, 100, 98],
     },
   ],
+  pt: [
+    {
+      id: 'night',
+      theme: 'lavender',
+      tag: 'SUA PERSONALIDADE · 2026',
+      stat: '1,420',
+      unit: 'prompts humanos',
+      title: 'Arquiteto da meia-noite',
+      detail: '47% das suas sessões aconteceram entre 22h e 04h.',
+      bars: [18, 32, 44, 70, 92, 100, 84, 56, 30, 22, 40, 66],
+    },
+    {
+      id: 'bug',
+      theme: 'orange',
+      tag: 'CENA PÓS-CRÉDITOS',
+      stat: '19×',
+      unit: '"continua" no chat',
+      title: 'O mesmo bug de novo',
+      detail: 'Duas horas lendo logs só para descobrir que faltava reiniciar o worker.',
+      bars: [65, 25, 80, 95, 40, 100, 72, 55, 88, 35, 60, 48],
+    },
+    {
+      id: 'ship',
+      theme: 'lime',
+      tag: 'DO PROMPT AO COMMIT',
+      stat: '42d',
+      unit: 'sequência imparável',
+      title: 'Do prompt ao commit',
+      detail: '6 fontes locais unificadas sem enviar uma única linha de código.',
+      bars: [30, 45, 52, 68, 74, 82, 90, 86, 95, 92, 100, 98],
+    },
+  ],
 } as const;
 
 export function LandingHeroDeck() {
@@ -85,6 +117,11 @@ export function LandingHeroDeck() {
       rotateAria: 'Switch 3D sample card',
       viewCard: (idx: number, title: string) => `View card ${idx + 1}: ${title}`,
       hint: 'Click to rotate deck',
+    },
+    pt: {
+      rotateAria: 'Trocar card de exemplo em 3D',
+      viewCard: (idx: number, title: string) => `Ver card ${idx + 1}: ${title}`,
+      hint: 'Clique para girar o baralho',
     },
   });
   const stageRef = useRef<HTMLDivElement>(null);

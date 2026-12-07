@@ -48,6 +48,13 @@ export async function generateMetadata(): Promise<Metadata> {
       description:
         'Your year building with AI. Merge your machines, uncover your streaks, and share your Wrapped on X or Stories. Local, open source, no account needed.',
     },
+    pt: {
+      title: 'AI Wrapped · Seu ano construindo com IA',
+      ogTitle: 'Seu ano tem personalidade. AI Wrapped.',
+      ogDescription: 'Seus prompts, sequências e pequenos dramas com a IA. Gere o seu em segundos.',
+      description:
+        'Seu ano construindo com IA. Combine suas máquinas, descubra suas sequências e compartilhe seu Wrapped no X ou Stories. Local, open source e sem conta.',
+    },
   });
   return {
     title: copy.title,

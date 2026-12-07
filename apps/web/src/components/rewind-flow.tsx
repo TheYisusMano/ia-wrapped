@@ -73,7 +73,9 @@ async function pickDirectoryFiles(locale: Locale): Promise<File[]> {
     throw new Error(
       locale === 'en'
         ? 'Your browser does not allow picking folders directly. Drag the folder here or select .json/.jsonl files.'
-        : 'Tu navegador no permite elegir carpetas directamente. Arrastra la carpeta o selecciona archivos .json/.jsonl.'
+        : locale === 'pt'
+          ? 'Seu navegador não permite escolher pastas diretamente. Arraste a pasta aqui ou selecione arquivos .json/.jsonl.'
+          : 'Tu navegador no permite elegir carpetas directamente. Arrastra la carpeta o selecciona archivos .json/.jsonl.'
     );
   }
   const dirHandle = await picker();
@@ -111,7 +113,7 @@ export function RewindFlow() {
   const [importStep, setImportStep] = useState<'prompt' | 'files'>('prompt');
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [envName, setEnvName] = useState(() => (locale === 'en' ? 'My machine' : 'Mi equipo'));
+  const [envName, setEnvName] = useState(() => (locale === 'en' ? 'My machine' : locale === 'pt' ? 'Meu computador' : 'Mi equipo'));
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [timezone, setTimezone] = useState('UTC');
   const [ghUser, setGhUser] = useState('');
@@ -128,9 +130,10 @@ export function RewindFlow() {
 
   useEffect(() => {
     setEnvName(current => {
-      if (locale === 'en' && current === 'Mi equipo') return 'My machine';
-      if (locale === 'es' && current === 'My machine') return 'Mi equipo';
-      return current;
+      if (current !== 'Mi equipo' && current !== 'My machine' && current !== 'Meu computador') return current;
+      if (locale === 'en') return 'My machine';
+      if (locale === 'pt') return 'Meu computador';
+      return 'Mi equipo';
     });
   }, [locale]);
 
@@ -361,6 +364,119 @@ export function RewindFlow() {
       cliCopy: 'Copy commands',
       cliGuideLink: 'View full guide & per-tool coverage ↗',
     },
+    pt: {
+      ghOnlyMachine: 'Apenas GitHub',
+      ghOnlyArchetype: 'Builder no GitHub',
+      ghOnlyNote: 'Apenas contas do GitHub conectadas no navegador.',
+      ghOnlyWarn: 'Visão apenas do GitHub. Adicione arquivos .json ou logs .jsonl acima para somar sua atividade com IA.',
+      ghOnlyMethod: 'Consulta direta das contas do GitHub pela web.',
+      thisMachine: 'Esta máquina',
+      mergeErr: 'Não foi possível combinar os ambientes.',
+      invalidFileType: 'Selecione arquivos .json gerados pela CLI ou logs .jsonl (Claude Code, Codex, Copilot ou Antigravity).',
+      batchLimit: 'Importe menos de 75 MB por lote.',
+      fileLimit: (name: string) => `${name}: passa de 25 MB. Exporte apenas um ano.`,
+      envLimit: 'Você pode combinar até 8 ambientes por coleção. Remova um antes de adicionar outro.',
+      emptyPayload: (name: string) => `${name}: não contém prompts, atividade do GitHub nem histórias elegíveis. Verifique o ano e as fontes.`,
+      noHumanPrompts: (y: number, tz: string, count: number) =>
+        `Nenhum prompt humano encontrado para ${y} (${tz}) nos ${count} arquivos de logs.`,
+      browserNameFallback: 'Navegador',
+      invalidJsonSyntax: 'O arquivo não é um JSON válido. Escolha o arquivo gerado pela CLI ou logs .jsonl/.json.',
+      unsupportedFmt: 'Formato incompatível. Exporte novamente com a CLI atual.',
+      emptyFolder: 'Nenhum arquivo .json ou .jsonl foi encontrado nessa pasta.',
+      readFolderErr: 'Não foi possível ler a pasta.',
+      ghUserInvalid: 'Digite um usuário válido do GitHub (ex. TheYisusMano).',
+      ghFetchErr: 'Não foi possível consultar o GitHub.',
+      ghTokenErr: 'Não foi possível ler o GitHub com esse token.',
+      copyCliErr: 'Não foi possível copiar. Selecione os comandos manualmente.',
+      copyPromptErr: 'Não foi possível copiar o prompt. Abra abaixo e copie manualmente.',
+      pastedTooBig: 'O JSON passa de 25 MB. Exporte um único ano ou divida os ambientes em vários arquivos.',
+      pastedEmpty: 'O JSON colado não contém prompts, atividade do GitHub nem histórias elegíveis.',
+      pastedGeneratedFallback: 'Gerado por IA',
+      pastedInvalidSyntax: 'O texto colado não é JSON válido. Cole o JSON completo (com ou sem bloco ```json).',
+      pastedUnsupported: 'O JSON colado não corresponde ao formato Wrapped.',
+      filePickerAria: 'Arquivos de métricas Wrapped',
+      ghUserLabel: 'Usuário do GitHub',
+      ghUserPlaceholder: 'Seu usuário do GitHub',
+      ghReading: 'Lendo…',
+      ghConnect: 'Conectar GitHub',
+      ghPublic: 'público',
+      ghComplete: 'completo',
+      ghRemoveAria: (login: string) => `Remover conta @${login}`,
+      ghPrivateSummary: 'Quer incluir atividade privada e detalhamento (commits, PRs, reviews)?',
+      ghPrivateNote: 'O token vai direto do seu navegador para api.github.com; nunca toca nosso servidor nem fica salvo.',
+      ghTokenLabel: 'Token do GitHub',
+      ghTokenPlaceholder: 'Token fine-grained ou classic (read:user)',
+      ghReadToken: 'Ler com token',
+      readingBrowser: 'Lendo arquivos neste navegador…',
+      collEyebrow: 'SUA COLEÇÃO · APENAS NESTA ABA',
+      collTitleImports: 'Um ano. Todos os seus ambientes.',
+      collTitleGh: 'Suas contas do GitHub.',
+      viewRewind: 'Ver meu Rewind',
+      addFiles: 'Adicionar arquivos',
+      addFolder: 'Adicionar pasta',
+      startOver: 'Recomeçar',
+      undeclaredYear: 'Ano não declarado',
+      promptS: 'prompt',
+      promptP: 'prompts',
+      removeItemAria: (label: string) => `Remover ${label}`,
+      envHint: 'Ative ou desative ambientes para recalcular tudo sem duplicatas. Salvar JSON exporta a coleção combinada.',
+      selectOneEnv: 'Selecione pelo menos um ambiente.',
+      loadingDemo: 'Carregando a demo…',
+      emptyRewindTitle: 'Seu Rewind começa com seus dados.',
+      emptyRewindDesc: 'Importe um arquivo para ver sua retrospectiva. Os resultados privados vivem nesta sessão e nunca são salvos na URL.',
+      importDataBtn: 'Importar dados',
+      viewDemoBtn: 'Ver a demo',
+      stepLabel: 'PASSO',
+      promptTitle1: 'Recupere suas',
+      promptTitle2: 'memórias digitais.',
+      filesTitle1: 'Traga todo',
+      filesTitle2: 'o seu universo.',
+      setupTitle: 'Instruções para seu assistente',
+      setupDesc: 'Copie as instruções e envie para seu assistente. Ele devolverá um JSON com seus dados e histórias.',
+      envLabel: 'Nome deste computador',
+      yearLabel: 'Ano',
+      copiedPromptBtn: 'Prompt copiado',
+      copyPromptBtn: 'Copiar instruções',
+      copiedPromptSr: 'Instruções copiadas para a área de transferência.',
+      viewFullPrompt: 'Ver instruções completas',
+      receiveTitle: 'Arquivos locais',
+      receiveDesc: 'Envie um ou vários arquivos. O app lê tudo nesta aba.',
+      dropReading: 'Lendo arquivos…',
+      dropHover: 'Solte os arquivos aqui',
+      dropIdle: 'Arraste seus arquivos JSON',
+      dropReadingSub: 'Preparando seus dados',
+      dropIdleSub: 'Ou clique para escolher',
+      pasteLabel: 'Cole aqui o JSON devolvido pelo seu assistente:',
+      pastePlaceholder: 'Cole o JSON completo aqui',
+      createWrappedBtn: 'Criar meu Wrapped',
+      haveJsonBtn: 'Já tenho meu JSON',
+      backPromptBtn: 'Voltar ao prompt',
+      tryDemoBtn: 'Testar a demo',
+      moreTitle: 'Mais formas de adicionar dados',
+      moreSub: 'Arquivos, pastas e GitHub',
+      localBadge: 'ARQUIVOS LOCAIS',
+      importFolderTitle: 'Importe arquivos ou pastas',
+      dropEmptyErr: 'Nenhum arquivo .json ou .jsonl foi encontrado no que você soltou.',
+      dropZoneTitle: 'Arraste arquivos .json, .jsonl ou pastas',
+      dropZoneBody: 'Aceita wrapped_data.json, exportações do DeepSeek (conversations.json) ou logs nativos de Copilot, Claude Code, Codex, Antigravity e Gemini CLI.',
+      chooseFiles: 'Escolher arquivos',
+      chooseFolder: 'Escolher pasta',
+      privacyNote: (tz: string) => `Processados nesta aba (${tz}). Nenhum prompt sai do navegador.`,
+      whereLogsSummary: 'Onde estão meus logs? (Mac, Linux e Windows)',
+      macHiddenNote: 'No Mac, pastas que começam com ponto ficam ocultas: pressione',
+      macHiddenMid: 'no seletor para vê-las, ou abra rápido com',
+      optBadge: 'OPCIONAL',
+      addGhTitle: 'Adicione seu GitHub',
+      addGhSub: 'Conecte uma ou mais contas para incluir suas contribuições.',
+      accReadyOne: 'Conta pronta',
+      accReadyMany: (n: number) => `${n} contas prontas`,
+      viewGhCardBtn: 'Ver card do GitHub agora ↗',
+      combineDemoBtn: 'Combinar com exemplo de IA',
+      cliSummary: 'Prefere rodar a CLI open source diretamente nas suas máquinas?',
+      cliCopied: 'Comandos copiados',
+      cliCopy: 'Copiar comandos',
+      cliGuideLink: 'Ver guia completo e cobertura por ferramenta ↗',
+    },
   });
 
   const aiPrompt = useMemo(
@@ -374,6 +490,12 @@ cd ia-wrapped && npm install
 # On each machine (keep the same --year and --timezone):
 npm run wrapped -- --year ${year} --environment "${envName || 'My Mac'}" --github --out mac.json
 npm run wrapped -- --year ${year} --environment "Work Laptop" --github --deepseek ~/Downloads/conversations.json --out work.json`
+    : locale === 'pt'
+    ? `git clone ${GITHUB_REPO_URL}.git
+cd ia-wrapped && npm install
+# Em cada máquina (mantenha o mesmo --year e --timezone):
+npm run wrapped -- --year ${year} --environment "${envName || 'Meu Mac'}" --github --out mac.json
+npm run wrapped -- --year ${year} --environment "Notebook Trabalho" --github --deepseek ~/Downloads/conversations.json --out trabalho.json`
     : `git clone ${GITHUB_REPO_URL}.git
 cd ia-wrapped && npm install
 # En cada equipo (usa el mismo --year y --timezone):
@@ -1062,6 +1184,16 @@ npm run wrapped -- --year ${year} --environment "Laptop empresa" --github --deep
                     <li><strong>DeepSeek Web:</strong> official <code>conversations.json</code> export (or run <code>--deepseek path</code> via CLI)</li>
                     <li><strong>Cursor / T3 Code:</strong> use the AI prompt or CLI (they read local SQLite databases).</li>
                   </ul>
+                ) : locale === 'pt' ? (
+                  <ul>
+                    <li><strong>Claude Code:</strong> <code>~/.claude/projects</code></li>
+                    <li><strong>Codex:</strong> <code>~/.codex/sessions</code></li>
+                    <li><strong>Gemini CLI:</strong> <code>~/.gemini/tmp</code> (pasta <code>chats</code>)</li>
+                    <li><strong>Antigravity:</strong> <code>~/.gemini/antigravity/brain</code> ou <code>antigravity-cli/brain</code></li>
+                    <li><strong>GitHub Copilot:</strong> <code>chatSessions/*.json|jsonl</code> em <code>Code/User/workspaceStorage</code> ou <code>~/.copilot/session-state</code></li>
+                    <li><strong>DeepSeek Web:</strong> sua exportação oficial <code>conversations.json</code> (ou use <code>--deepseek caminho</code> na CLI)</li>
+                    <li><strong>Cursor / T3 Code:</strong> use o prompt para sua IA ou a CLI (leem SQLite local).</li>
+                  </ul>
                 ) : (
                   <ul>
                     <li><strong>Claude Code:</strong> <code>~/.claude/projects</code></li>
@@ -1106,6 +1238,10 @@ npm run wrapped -- --year ${year} --environment "Laptop empresa" --github --deep
             {locale === 'en' ? (
               <p style={{ marginTop: 10 }}>
                 Automatically reads GitHub Copilot, DeepSeek, Claude Code, Codex, Cursor (SQLite), Gemini CLI, T3 Code (SQLite), Antigravity, and <code>gh</code>. Generate a <code>.json</code> on each machine with matching <code>--year</code> and <code>--timezone</code>, then drop them all above:
+              </p>
+            ) : locale === 'pt' ? (
+              <p style={{ marginTop: 10 }}>
+                Lê automaticamente GitHub Copilot, DeepSeek, Claude Code, Codex, Cursor (SQLite), Gemini CLI, T3 Code (SQLite), Antigravity e <code>gh</code>. Gere um <code>.json</code> em cada máquina com o mesmo <code>--year</code> e <code>--timezone</code> e envie todos acima:
               </p>
             ) : (
               <p style={{ marginTop: 10 }}>

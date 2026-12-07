@@ -21,6 +21,7 @@ export function HubShell({ children }: { children: React.ReactNode }) {
       langGroupLabel: 'Idioma',
       esLabel: 'Cambiar a español',
       enLabel: 'Switch to English',
+      ptLabel: 'Mudar para português',
       tagline: 'Tus logs. Tu historia.',
       meta: 'Open source · Sin cuenta · Hecho para devs',
       footerNavLabel: 'Explorar AI Wrapped',
@@ -40,12 +41,33 @@ export function HubShell({ children }: { children: React.ReactNode }) {
       langGroupLabel: 'Language',
       esLabel: 'Cambiar a español',
       enLabel: 'Switch to English',
+      ptLabel: 'Mudar para português',
       tagline: 'Your logs. Your story.',
       meta: 'Open source · No account · Built for devs',
       footerNavLabel: 'Explore AI Wrapped',
       community: 'Community',
       compare: 'Compare',
       investigate: 'Forensics',
+      fork: 'Fork it ↗',
+    },
+    pt: {
+      skip: 'Ir para o conteúdo',
+      homeLabel: 'AI Wrapped, início',
+      navLabel: 'Navegação principal',
+      demo: 'Demo',
+      howItWorks: 'Como funciona',
+      githubLabel: 'Código no GitHub',
+      createMine: 'Criar o meu',
+      langGroupLabel: 'Idioma',
+      esLabel: 'Cambiar a español',
+      enLabel: 'Switch to English',
+      ptLabel: 'Mudar para português',
+      tagline: 'Seus logs. Sua história.',
+      meta: 'Open source · Sem conta · Feito para devs',
+      footerNavLabel: 'Explorar AI Wrapped',
+      community: 'Comunidade',
+      compare: 'Comparativa',
+      investigate: 'Análise',
       fork: 'Fork it ↗',
     },
   });
@@ -72,6 +94,13 @@ export function HubShell({ children }: { children: React.ReactNode }) {
             aria-pressed={locale === 'en'}
             onClick={() => setLocale('en')}
           >EN</button>
+          <button
+            type="button"
+            data-testid="lang-pt"
+            aria-label={copy.ptLabel}
+            aria-pressed={locale === 'pt'}
+            onClick={() => setLocale('pt')}
+          >PT</button>
         </div>
         <Link aria-current={pathname === '/upload' ? 'page' : undefined} className="nav-cta" href="/upload">{copy.createMine} <ArrowUpRight size={15}/></Link>
       </nav>

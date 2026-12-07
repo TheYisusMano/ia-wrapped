@@ -20,7 +20,15 @@ export function CopyCommandButton({ text }: { text: string }) {
       }}
     >
       {copied ? <Check className="text-[#8fd65b]" /> : <Copy />}
-      <span>{copied ? (locale === 'en' ? 'Copied' : 'Copiado') : locale === 'en' ? 'Copy' : 'Copiar'}</span>
+      <span>
+        {copied
+          ? pickLabel(locale, 'Copiado', 'Copied', 'Copiado')
+          : pickLabel(locale, 'Copiar', 'Copy', 'Copiar')}
+      </span>
     </Button>
   );
+}
+
+function pickLabel(locale: string, es: string, en: string, pt: string) {
+  return locale === 'en' ? en : locale === 'pt' ? pt : es;
 }

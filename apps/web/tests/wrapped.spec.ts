@@ -255,7 +255,7 @@ test('a private import opens its own route and guides users into the first scene
   await expect(page.getByText('Mac de prueba', { exact: true })).toHaveCount(0);
 });
 
-test('language switcher toggles between ES and EN cleanly across SSR routes and mobile 320px', async ({ page }) => {
+test('language switcher toggles between ES, EN and PT cleanly across SSR routes and mobile 320px', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('lang', 'es');
@@ -272,21 +272,36 @@ test('language switcher toggles between ES and EN cleanly across SSR routes and 
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('heading', { name: 'Your year has personality.' })).toBeVisible();
 
+  await page.getByTestId('lang-pt').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'pt');
+  await expect(page.getByRole('heading', { name: 'Seu ano tem personalidade.' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Gerar meu Wrapped', exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'pt');
+  await expect(page.getByRole('heading', { name: 'Seu ano tem personalidade.' })).toBeVisible();
+
   await page.goto('/repo');
-  await expect(page.getByRole('heading', { name: /Your data leaves your machine\./ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Seus dados saem da sua máquina\./ })).toBeVisible();
 
   await page.goto('/global');
-  await expect(page.getByRole('heading', { name: 'Shared stories.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Histórias compartilhadas.' })).toBeVisible();
 
   await page.goto('/party');
-  await expect(page.getByRole('heading', { name: 'Wrapped Party · Head-to-Head' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Wrapped Party · Comparativa' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Trocar lados' })).toBeVisible();
 
   await page.goto('/investigate');
-  await expect(page.getByRole('heading', { name: 'What was your worst or funniest prompt?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Qual foi seu pior prompt ou o mais engraçado?' })).toBeVisible();
 
   await page.goto('/rewind?demo=1');
-  await expect(page.getByRole('heading', { name: 'Your year in Stories.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Seu ano em Stories.' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  await page.getByTestId('lang-en').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.getByRole('heading', { name: 'Your year in Stories.' })).toBeVisible();
 
   await page.getByTestId('lang-es').click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'es');

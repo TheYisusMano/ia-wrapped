@@ -77,6 +77,36 @@ export default async function Instructions() {
       mcpOptionalEnd: ') and',
       mcpExplicit: 'Publishing always requires an explicit action; generating cards never uploads automatically.',
     },
+    pt: {
+      eyebrow: 'ABERTO POR DENTRO. COMPARTILHÁVEL POR FORA.',
+      titleTop: 'Seus dados saem da sua máquina.',
+      titleBottom: 'Só se você quiser.',
+      lead: 'Teste o estúdio em 1 clique, arraste logs locais ou sua exportação do DeepSeek direto para o navegador, copie o prompt universal para sua IA reunir tudo, ou use a CLI / MCP open source.',
+      webTitle: 'Opção rápida na web (ou com sua IA)',
+      webTry: 'Testar estúdio agora ↗',
+      webOpen: 'Abrir /upload',
+      cliTitle: 'Com a CLI open source',
+      compatTitle: 'Compatibilidade sem letras miúdas',
+      compatItems: [
+        ['GitHub Copilot', 'Lê sessões do VS Code / Insiders / VSCodium (chatSessions/*.json e .jsonl incrementais + emptyWindowChatSessions) e Copilot CLI (~/.copilot/session-state).'],
+        ['DeepSeek', 'Lê exportações oficiais conversations.json do DeepSeek Web (mapeamento REQUEST/THINK/RESPONSE/SEARCH) no navegador (/upload) ou pela CLI (~/.deepseek ou --deepseek caminho).'],
+        ['Claude Code', 'Lê JSONL de ~/.claude/projects via CLI, navegador ou prompt. Filtra resultados de ferramentas, contexto automático e subagentes.'],
+        ['Codex', 'Lê sessões JSONL de ~/.codex/sessions via CLI, navegador ou prompt. Filtra contexto injetado e conta chamadas de ferramentas.'],
+        ['Cursor', 'Lê Composer e chats em state.vscdb (somente leitura) via CLI ou prompt para sua IA. Ignora registros sem data válida.'],
+        ['Gemini CLI', 'Lê sessões de ~/.gemini/tmp/**/chats/ via CLI, navegador ou prompt.'],
+        ['T3 Code', 'Lê SQLite em modo somente leitura via CLI ou prompt. Conta mensagens do usuário e vincula sessões nativas.'],
+        ['Antigravity', 'Lê transcrições Desktop, IDE, CLI e ACP via CLI, navegador ou prompt. Prefere transcript_full quando existir.'],
+        ['GitHub multi-conta', 'Na web você pode adicionar uma ou várias contas (@pessoal + empresa) por usuário público ou token read:user direto para o GitHub. Contas repetidas não duplicam.'],
+      ] as const,
+      mcpSummary: 'Conectar como servidor MCP no VS Code (GitHub Copilot) e outros clientes',
+      mcpManualLead: 'Configuração manual para',
+      mcpOr: 'ou',
+      mcpAgentMode: 'no GitHub Copilot Agent Mode:',
+      mcpTools: 'Ferramentas MCP:',
+      mcpOptional: '(aceita',
+      mcpOptionalEnd: 'opcional) e',
+      mcpExplicit: 'A publicação sempre exige ação explícita; gerar cards não envia nada automaticamente.',
+    },
   });
 
   return (
@@ -100,6 +130,13 @@ export default async function Instructions() {
               (<code>conversations.json</code>), <code>Claude Code</code>, <code>Codex</code>, <code>Gemini CLI</code> o{' '}
               <code>Antigravity</code>, suma tus cuentas de GitHub, o copia el prompt universal para que tu propia IA
               genere y pegue el JSON.
+            </p>
+          ) : locale === 'pt' ? (
+            <p>
+              Sem clonar nada: abra o estúdio, arraste logs do <code>GitHub Copilot</code>, <code>DeepSeek</code>{' '}
+              (<code>conversations.json</code>), <code>Claude Code</code>, <code>Codex</code>, <code>Gemini CLI</code> ou{' '}
+              <code>Antigravity</code>, adicione suas contas do GitHub, ou copie o prompt universal para que sua própria
+              IA gere e cole o JSON.
             </p>
           ) : (
             <p>
@@ -127,6 +164,12 @@ export default async function Instructions() {
               <code>--deepseek</code>), Claude Code, Codex, Cursor (SQLite), Gemini CLI, T3 Code (SQLite), Antigravity y{' '}
               <code>gh</code>:
             </p>
+          ) : locale === 'pt' ? (
+            <p>
+              Node.js 22+ e npm. Lê automaticamente GitHub Copilot (VS Code e CLI), DeepSeek (<code>~/.deepseek</code> ou{' '}
+              <code>--deepseek</code>), Claude Code, Codex, Cursor (SQLite), Gemini CLI, T3 Code (SQLite), Antigravity e{' '}
+              <code>gh</code>:
+            </p>
           ) : (
             <p>
               Requires Node.js 22+ and npm. Automatically scans GitHub Copilot (VS Code &amp; CLI), DeepSeek (
@@ -140,6 +183,12 @@ cd ia-wrapped && npm install
 npm run wrapped -- --year 2026 --environment "Mi PC"
 # Con DeepSeek exportado o GitHub CLI:
 npm run wrapped -- --year 2026 --environment "Mi PC" --deepseek ~/Downloads/conversations.json --github`
+            : locale === 'pt'
+            ? `git clone ${GITHUB_REPO_URL}.git
+cd ia-wrapped && npm install
+npm run wrapped -- --year 2026 --environment "Meu PC"
+# Com DeepSeek exportado ou GitHub CLI:
+npm run wrapped -- --year 2026 --environment "Meu PC" --deepseek ~/Downloads/conversations.json --github`
             : `git clone ${GITHUB_REPO_URL}.git
 cd ia-wrapped && npm install
 npm run wrapped -- --year 2026 --environment "My Laptop"
@@ -148,6 +197,14 @@ npm run wrapped -- --year 2026 --environment "My Laptop" --deepseek ~/Downloads/
           {locale === 'es' ? (
             <p>
               Luego arrastra <code>wrapped_data.json</code> en{' '}
+              <Link href="/upload" style={{ textDecoration: 'underline' }}>
+                /upload
+              </Link>
+              .
+            </p>
+          ) : locale === 'pt' ? (
+            <p>
+              Depois arraste <code>wrapped_data.json</code> em{' '}
               <Link href="/upload" style={{ textDecoration: 'underline' }}>
                 /upload
               </Link>
@@ -181,6 +238,10 @@ npm run wrapped -- --year 2026 --environment "My Laptop" --deepseek ~/Downloads/
           <pre className="code-block">{locale === 'es'
             ? `npm run build:cli
 # Autoconfigura VS Code (mcp.json), Copilot CLI, Antigravity, Cursor y Claude:
+node packages/mcp-server/dist/cli.js install --vscode`
+            : locale === 'pt'
+            ? `npm run build:cli
+# Autoconfigura VS Code (mcp.json), Copilot CLI, Antigravity, Cursor e Claude:
 node packages/mcp-server/dist/cli.js install --vscode`
             : `npm run build:cli
 # Auto-configure VS Code (mcp.json), Copilot CLI, Antigravity, Cursor, and Claude:

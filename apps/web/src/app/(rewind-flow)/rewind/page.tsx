@@ -8,6 +8,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: pick(locale, {
       es: 'Tu resumen · AI Wrapped',
       en: 'Your summary · AI Wrapped',
+      pt: 'Seu resumo · AI Wrapped',
     }),
     robots: { index: false, follow: false },
   };

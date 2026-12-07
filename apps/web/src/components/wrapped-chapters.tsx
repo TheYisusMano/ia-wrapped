@@ -7,9 +7,10 @@ import { useI18n } from '@/components/i18n-provider';
 import { fmtNumber, pick, type Locale } from '@/lib/i18n';
 
 export const monthLabel = (month: string, locale: Locale = 'es') =>
-  new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es', { month: 'long', timeZone: 'UTC' }).format(
-    new Date(`${month}-01T00:00:00Z`),
-  );
+  new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : locale === 'pt' ? 'pt-BR' : 'es', {
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(`${month}-01T00:00:00Z`));
 
 export function getChapters(payload: WrappedPayload, year: number) {
   const months = new Map(payload.pro.monthlySummary
@@ -149,6 +150,44 @@ export function WrappedChapters({ payload, chapters, local, onShare }: {
       worstPromptPlaceholder: 'What did you ask for and how did it go sideways?',
       openInvestigate: 'Open prompt forensics ↗',
       notesDisclaimer: 'Cards on this page include metrics only. Your notes and quotes stay out.',
+    },
+    pt: {
+      eyebrow: 'SUA CRONOLOGIA',
+      title: 'Doze meses, ritmos diferentes.',
+      peakPrefix: 'Seu mês mais ativo foi',
+      selectMonth: 'Selecionar mês',
+      noBreakdownAria: 'sem detalhamento',
+      noBreakdown: 'Este arquivo não traz detalhamento para este mês.',
+      noPrompts: 'Nenhum prompt registrado neste mês.',
+      activeDays: 'dias ativos',
+      toolCalls: 'chamadas de ferramentas',
+      busiestDay: (day: number, count: number) =>
+        `Seu dia mais intenso foi dia ${day}, com ${number(count)} ${count === 1 ? 'prompt' : 'prompts'}.`,
+      shareMonth: (m: string) => `Criar card de ${m} ↗`,
+      awardsTitle: 'Os prêmios do histórico',
+      awardLongestTitle: 'O prompt que parecia um documento',
+      wordsUnit: 'palavras',
+      awardStreakQuote: '«Hoje também»',
+      streakUnit: 'dias seguidos',
+      streakHelp: 'Sua sequência com pelo menos um prompt por dia.',
+      awardPhraseTitle: 'O refrão do ano',
+      phraseAppearances: (count: number) => `${number(count)} aparições no seu histórico.`,
+      disclosureSummary: 'Melhores, piores e mais bizarros',
+      excerpts: {
+        worst: 'Mais caótico',
+        funniest: 'Mais engraçado',
+        weirdest: 'Mais inesperado',
+        impatient: 'Mais impaciente',
+      },
+      noTextNote:
+        'Este Wrapped contém métricas sem texto. Com elas contamos quando e quanto você usou a IA, mas não quais prompts foram melhores ou piores.',
+      localNotesPrompt: 'Anote o que aconteceu. Estas notas ficam apenas nesta visualização.',
+      bestPromptLabel: 'Meu melhor prompt',
+      bestPromptPlaceholder: 'Qual destravou o trabalho e o que você entregou?',
+      worstPromptLabel: 'Meu pior prompt',
+      worstPromptPlaceholder: 'O que você pediu e como deu ruim?',
+      openInvestigate: 'Abrir análise de prompts ↗',
+      notesDisclaimer: 'Os cards desta página incluem apenas métricas. Suas notas e citações ficam de fora.',
     },
   });
 

@@ -29,11 +29,20 @@ import { pick } from '@/lib/i18n';
 
 const CATEGORY_META: Record<
   PromptSuspect['category'],
-  { titleEs: string; titleEn: string; badge: 'coral' | 'mint' | 'amber' | 'lavender'; border: string; glow: string; icon: typeof Skull }
+  {
+    titleEs: string;
+    titleEn: string;
+    titlePt: string;
+    badge: 'coral' | 'mint' | 'amber' | 'lavender';
+    border: string;
+    glow: string;
+    icon: typeof Skull;
+  }
 > = {
   worst: {
     titleEs: 'EXPEDIENTE #01 · PEOR PROMPT',
     titleEn: 'FILE #01 · WORST PROMPT',
+    titlePt: 'DOSSIÊ #01 · PIOR PROMPT',
     badge: 'coral',
     border: 'border-[#ff6b4a]/45',
     glow: 'bg-[radial-gradient(circle_at_90%_10%,rgba(255,107,74,0.22),transparent_65%),#141218]',
@@ -42,6 +51,7 @@ const CATEGORY_META: Record<
   funniest: {
     titleEs: 'EXPEDIENTE #02 · EL MÁS GRACIOSO',
     titleEn: 'FILE #02 · FUNNIEST MOMENT',
+    titlePt: 'DOSSIÊ #02 · O MAIS ENGRAÇADO',
     badge: 'mint',
     border: 'border-[#8fd65b]/45',
     glow: 'bg-[radial-gradient(circle_at_90%_10%,rgba(143,214,91,0.20),transparent_65%),#121614]',
@@ -50,6 +60,7 @@ const CATEGORY_META: Record<
   impatient: {
     titleEs: 'EXPEDIENTE #03 · PACIENCIA EN CERO',
     titleEn: 'FILE #03 · ZERO PATIENCE',
+    titlePt: 'DOSSIÊ #03 · PACIÊNCIA ZERO',
     badge: 'amber',
     border: 'border-[#f3b54a]/45',
     glow: 'bg-[radial-gradient(circle_at_90%_10%,rgba(243,181,74,0.20),transparent_65%),#171512]',
@@ -58,6 +69,7 @@ const CATEGORY_META: Record<
   weirdest: {
     titleEs: 'EXPEDIENTE #04 · SIDE-QUEST EXTRAÑO',
     titleEn: 'FILE #04 · STRANGEST SIDE-QUEST',
+    titlePt: 'DOSSIÊ #04 · SIDE-QUEST BIZARRO',
     badge: 'lavender',
     border: 'border-[#c5c4ff]/45',
     glow: 'bg-[radial-gradient(circle_at_90%_10%,rgba(197,196,255,0.22),transparent_65%),#15141e]',
@@ -151,6 +163,38 @@ export function InvestigateClient({
       emptySuffix: 'locally to generate full prompt forensics.',
       severity: (score: number) => `Severity ${score}/100`,
       allFindings: (n: number) => `All logged findings (${n})`,
+    },
+    pt: {
+      localFile: (name: string) => `Arquivo local: ${name}`,
+      parseErr: 'Não foi possível ler o Wrapped. Escolha um arquivo wrapped.json exportado pelo AI Wrapped.',
+      chamberPill: 'CÂMARA ANÔMALA · FORENSE DE PROMPTS',
+      sanitizedMode: 'MODO LEITURA SANITIZADA',
+      heading: 'Qual foi seu pior prompt ou o mais engraçado?',
+      subtitle:
+        'Esta janela anômala escaneia suas conversas em busca do gatilho de erros 429/503, prompts de 1 caractere, negociação desesperada com o MCP e os desvios mais bizarros do ano.',
+      rescan: 'Reescanear',
+      generatingPng: 'Gerando PNG...',
+      downloadDossier: 'Baixar Dossiê',
+      selectSubject: (n: number) => `Escolher sujeito de estudo (${n} disponíveis)`,
+      demoTag: '· Demo',
+      analyzeLocalTitle: 'Analisar seu JSON aqui mesmo (sem enviar)',
+      openJsonBtn: 'Abrir .json',
+      analyzingRam: (name: string) => `Analisando em RAM: ${name}`,
+      dropHint: 'Arraste wrapped.json · roda 100% no navegador.',
+      statusIsolated: '4 DOSSIÊS ISOLADOS',
+      statusScanning: 'ESCANEANDO TRANSCRIÇÕES...',
+      scan1: '> Filtrando rajadas 429/503, loops de repetição e prompts miniatura...',
+      scan2: '> Detectando mudanças absurdas de contexto, humor involuntário e frases de pânico...',
+      maxAlert: '> Alerta máximo:',
+      noExtreme: 'sem gatilho extremo encontrado',
+      dossierTitle: (subj: string) => `DOSSIÊ FORENSE 2026 · ${subj}`,
+      demoNote: 'Nota: este perfil é um Benchmark Demo sintético.',
+      sanitizedNote: 'Citações reais sanitizadas extraídas de logs locais.',
+      compareParty: 'Comparar no Party',
+      emptyPrefix: 'Este perfil ainda não registrou prompts suspeitos ou eventos de caos suficientes. Rode',
+      emptySuffix: 'localmente para gerar a análise completa.',
+      severity: (score: number) => `Gravidade ${score}/100`,
+      allFindings: (n: number) => `Todos os achados do arquivo (${n})`,
     },
   });
 
@@ -374,7 +418,7 @@ export function InvestigateClient({
                     <div className="flex items-center gap-2">
                       <Icon className="size-4 text-white" />
                       <span className="font-mono text-[10.5px] font-black tracking-wider text-white/90">
-                        {locale === 'en' ? meta.titleEn : meta.titleEs}
+                        {locale === 'en' ? meta.titleEn : locale === 'pt' ? meta.titlePt : meta.titleEs}
                       </span>
                     </div>
                     <Badge variant={meta.badge}>{copy.severity(item.score)}</Badge>

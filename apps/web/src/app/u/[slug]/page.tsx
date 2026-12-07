@@ -17,6 +17,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       title: pick(locale, {
         es: 'Wrapped no encontrado',
         en: 'Wrapped not found',
+        pt: 'Wrapped não encontrado',
       }),
     };
   }
@@ -25,6 +26,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const description = pick(locale, {
     es: `${fmtNumber(s.stats.prompts, locale)} prompts, ${s.stats.activeDays} días activos. Genera el tuyo con tu historial local.`,
     en: `${fmtNumber(s.stats.prompts, locale)} prompts, ${s.stats.activeDays} active days. Generate yours from your local history.`,
+    pt: `${fmtNumber(s.stats.prompts, locale)} prompts, ${s.stats.activeDays} dias ativos. Gere o seu com seu histórico local.`,
   });
   return { title, description, openGraph: { title, description }, twitter: { card: 'summary_large_image', title, description } };
 }

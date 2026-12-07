@@ -203,6 +203,59 @@ const CATALOG_BADGE_EN: Partial<Record<RewindCatalogId, string>> = {
   prediction: 'ORACLE',
 };
 
+const CATALOG_BADGE_PT: Partial<Record<RewindCatalogId, string>> = {
+  personality: 'ARQUÉTIPO DEV',
+  'tech-age': 'IDADE TECH',
+  'ai-soulmate': 'MATCH IDEAL',
+  'love-language': 'LINGUAGEM DE AMOR',
+  'tech-zodiac': 'HORÓSCOPO DEV',
+  perfectionism: 'MODO POLIMENTO',
+  collaboration: 'CO-PILOTAGEM',
+  evolution: 'EVOLUÇÃO',
+  'alter-ego': 'ALTER EGO',
+  rpg: 'FICHA RPG',
+  'best-prompt': 'PROMPT DE OURO',
+  'worst-prompt': 'DESASTRE AO VIVO',
+  'weirdest-prompt': 'ARQUIVO X',
+  'favorite-word': 'PALAVRA-CHAVE',
+  'favorite-model': 'MODELO ESTRELA',
+  'longest-conversation': 'TÓPICO INFINITO',
+  'ai-argument': 'DEBATE COM IA',
+  'survival-phrase': 'REFRÃO',
+  'recurring-problem': 'DÉJÀ VU',
+  'genius-moment': 'ESTALO',
+  'peak-hour': 'HORA DE PICO',
+  weekday: 'DIA REI',
+  'peak-month': 'MÊS RECORDE',
+  'ghost-month': 'MÊS FANTASMA',
+  marathon: 'MARATONA',
+  midnight: 'TURNO NOTURNO',
+  streak: 'SEQUÊNCIA ATIVA',
+  'peak-day': 'PICO DIÁRIO',
+  weekend: 'FIM DE SEMANA',
+  'activity-universe': 'MAPA ANUAL',
+  'star-repository': 'REPO ESTRELA',
+  'star-journey': 'ROTA ESTELAR',
+  language: 'STACK DOMINANTE',
+  'peak-commit-month': 'MÊS DE COMMITS',
+  'quiet-commit-month': 'PAUSA GIT',
+  'funny-commit': 'COMMIT MEME',
+  collaborator: 'DUPLA GIT',
+  'open-source': 'OPEN SOURCE',
+  'ghost-repository': 'REPO ESQUECIDO',
+  'pull-request': 'PR DO ANO',
+  'toxic-bug': 'BUG TÓXICO',
+  debugging: 'POSTMORTEM',
+  'canon-event': 'EVENTO CANÔNICO',
+  villain: 'CHEFÃO FINAL',
+  redemption: 'REDENÇÃO',
+  'rabbit-hole': 'RABBIT HOLE',
+  overengineering: 'OVERENGINEERING',
+  'parallel-universe': 'MULTIVERSO',
+  movie: 'EM CARTAZ',
+  prediction: 'ORÁCULO',
+};
+
 export const storyArt = (story: WrappedStory) =>
   story.art ?? (story.id === 'hora' ? 'moon' : story.id === 'caos' || story.editorial ? 'wave' : story.value && story.id !== 'final' ? 'bars' : 'orb');
 
@@ -223,6 +276,7 @@ const formatNum = (value: number, locale: Locale = 'es') => fmtNumber(value, loc
 const WEEKDAY_SHORT_BY_LOCALE: Record<Locale, readonly string[]> = {
   es: ['D', 'L', 'M', 'X', 'J', 'V', 'S'],
   en: ['S', 'M', 'T', 'W', 'T', 'F', 'S'],
+  pt: ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'],
 };
 
 type RoastContext = {
@@ -261,14 +315,14 @@ function buildRoastContext(payload: WrappedPayload, locale: Locale): RoastContex
     nightPct,
     weekendPrompts,
     weekendPct,
-    topPlatform: favPlatform?.[0] ?? (locale === 'en' ? 'your copilot' : 'tu copiloto'),
+    topPlatform: favPlatform?.[0] ?? (locale === 'en' ? 'your copilot' : locale === 'pt' ? 'seu copiloto' : 'tu copiloto'),
     topPlatformPrompts: favPlatform?.[1].prompts ?? 0,
-    topModel: favModel?.[0] ?? (locale === 'en' ? "today's model" : 'el modelo de turno'),
+    topModel: favModel?.[0] ?? (locale === 'en' ? "today's model" : locale === 'pt' ? 'o modelo da vez' : 'el modelo de turno'),
     errors: totals.errorSteps + totals.statusErrorSteps,
     toolCalls: totals.toolCalls,
     longestSteps,
     ghContrib: payload.github?.totalContributions ?? 0,
-    phrase: payload.chaos?.catchphrases[0]?.label ?? (locale === 'en' ? 'fix this' : 'arregla esto'),
+    phrase: payload.chaos?.catchphrases[0]?.label ?? (locale === 'en' ? 'fix this' : locale === 'pt' ? 'conserta isso' : 'arregla esto'),
     year: payload.coverage?.year || Number(dateRange.lastDate?.slice(0, 4)) || new Date().getFullYear(),
   };
 }
@@ -355,6 +409,87 @@ function buildMetricRoast(story: WrappedStory, ctx: RoastContext, locale: Locale
       },
     };
     return byIdEn[story.id];
+  }
+
+  if (locale === 'pt') {
+    const byIdPt: Record<string, StoryRoast> = {
+      prompts: {
+        friendly: `${f(ctx.prompts)} prompts em ${f(ctx.activeDays)} dias: você e seu teclado já assumiram relacionamento sério.`,
+        spicy: `${f(ctx.prompts)} vezes em que você abriu o chat antes de ler a documentação.`,
+        savage: `${f(ctx.prompts)} prompts depois e você ainda jura que «só pediu uma ajudinha pro código».`,
+      },
+      hora: {
+        friendly: `Às ${hourStr}, seu cérebro e o ${ctx.topPlatform} fecharam um acordo de produtividade.`,
+        spicy: `${hourStr} e ${ctx.nightPct}% noturno: horário comercial virou mera sugestão estética.`,
+        savage: `${ctx.nightPct}% dos seus prompts saíram fora de hora; seu travesseiro pediu demissão.`,
+      },
+      racha: {
+        friendly: `${f(ctx.streak)} dias seguidos sem largar o prompt. Disciplina nível commit diário.`,
+        spicy: `${f(ctx.streak)} dias seguidos falando com uma máquina antes de falar com humanos.`,
+        savage: `${f(ctx.streak)} dias de sequência e nenhum para tocar na grama. Impressionante e preocupante.`,
+      },
+      mes: {
+        friendly: `No seu mês de pico não houve descanso — só café e janela de contexto infinita.`,
+        spicy: `Aquele mês concentrou mais prompts que todas as suas metas de janeiro juntas.`,
+        savage: `Você queimou tokens naquele mês como se o plano Pro fosse ilimitado e o prazo fosse ontem.`,
+      },
+      asistente: {
+        friendly: `O ${ctx.topPlatform} mereceu hora extra com ${f(ctx.topPlatformPrompts)} prompts seus.`,
+        spicy: `Você mandou mais mensagem pro ${ctx.topPlatform} que pro seu grupo de amigos em ${ctx.year}.`,
+        savage: `O ${ctx.topPlatform} já sabe mais dos seus bugs emocionais que seu terapeuta.`,
+      },
+      caos: {
+        friendly: `${f(ctx.errors)} erros registrados: cada stack trace forma caráter.`,
+        spicy: `«${ctx.phrase}» apareceu tantas vezes que merecia atalho de teclado próprio.`,
+        savage: `${f(ctx.errors)} tropeços nos logs e você ainda jura que «na minha máquina compilava».`,
+      },
+      github: {
+        friendly: `${f(ctx.ghContrib)} quadradinhos verdes no GitHub: pelo menos o gráfico ostenta disciplina.`,
+        spicy: `${f(ctx.ghContrib)} contribuições, metade provavelmente dizendo «fix typo» de madrugada.`,
+        savage: `${f(ctx.ghContrib)} eventos no GitHub; pena que o Git não conte os «git reset --hard» de pânico.`,
+      },
+      semana: {
+        friendly: `Esse dia era seu dia oficial de «hoje o deploy sai».`,
+        spicy: `Esse dia carregou tudo o que você empurrou com a barriga o resto da semana.`,
+        savage: `Um único dia carregando a produtividade da semana inteira, igual trabalho em grupo da faculdade.`,
+      },
+      sesiones: {
+        friendly: `Cada conversa nova era um «vamos recomeçar limpo» cheio de esperança.`,
+        spicy: `Você abriu tantos chats novos porque nem você queria ler o contexto do anterior.`,
+        savage: `Abrir outro chat para fugir do desastre do chat anterior também conta como arquitetura.`,
+      },
+      herramientas: {
+        friendly: `${f(ctx.toolCalls)} tool calls: a IA não só opinou, também executou.`,
+        spicy: `${f(ctx.toolCalls)} chamadas de ferramentas enquanto você só assistia ao terminal rolar.`,
+        savage: `${f(ctx.toolCalls)} tool calls executadas enquanto você fingia que «estava supervisionando».`,
+      },
+      'longest-conversation': {
+        friendly: `${f(ctx.longestSteps)} passos numa sessão: a definição exata de «era só um ajustezinho».`,
+        spicy: `${f(ctx.longestSteps)} passos para não admitir no passo 4 que era melhor começar do zero.`,
+        savage: `${f(ctx.longestSteps)} passos numa única thread: isso já não é debugging, é síndrome de Estocolmo.`,
+      },
+      weekend: {
+        friendly: `${f(ctx.weekendPrompts)} prompts no fim de semana (${ctx.weekendPct}%): código não olha calendário.`,
+        spicy: `${ctx.weekendPct}% dos seus prompts caíram no finde. Descanso virou lenda urbana.`,
+        savage: `Subindo prompt sábado e domingo (${ctx.weekendPct}%): seus amigos saíram, você fez deploy.`,
+      },
+      personality: {
+        friendly: `Um arquétipo sob medida pelos seus horários e manias no código.`,
+        spicy: `Seu histórico te entregou mais rápido que um git blame em produção.`,
+        savage: `Rótulo elegante para não dizer «vive à base de café, prompts e fé no CI».`,
+      },
+      worst: {
+        friendly: `Até prompts vagos ensinam: na próxima vale passar contexto completo.`,
+        spicy: `Você pediu mágica sem dar pistas e depois se assustou com o diff.`,
+        savage: `Esse prompt tinha menos contexto que um card do Jira escrito «não funciona».`,
+      },
+      final: {
+        friendly: `Você sobreviveu a ${ctx.year} movido a café, prompts e commits de madrugada.`,
+        spicy: `${f(ctx.prompts)} prompts depois, você sobreviveu aos próprios deploys.`,
+        savage: `Fechando ${ctx.year}: milhões de tokens queimados, zero arrependimentos e o TODO intacto.`,
+      },
+    };
+    return byIdPt[story.id];
   }
 
   const byId: Record<string, StoryRoast> = {
@@ -584,9 +719,84 @@ const CATALOG_ROASTS_EN: Partial<Record<RewindCatalogId, (ctx: RoastContext) => 
   }),
 };
 
+const CATALOG_ROASTS_PT: Partial<Record<RewindCatalogId, (ctx: RoastContext) => StoryRoast>> = {
+  'peak-day': () => ({
+    friendly: 'Seu teclado pediu férias no dia seguinte e com toda razão.',
+    spicy: 'Mais prompts em 24 horas do que mensagens enviadas na semana inteira.',
+    savage: 'Você negociou sua sobrevivência na base do Enter e café.',
+  }),
+  'toxic-bug': () => ({
+    friendly: 'Esse bug não era difícil, só criou apego emocional ao seu repo.',
+    spicy: '15 tentativas no mesmo erro: a definição clínica de esperar outro resultado.',
+    savage: 'Esse bug já pagava aluguel no repositório e você empurrando commits de «agora vai».',
+  }),
+  redemption: () => ({
+    friendly: 'De cair no CI a fechar com testes verdes: grande arco de personagem.',
+    spicy: 'Custou suor e vários builds quebrados, mas você enfim leu o stack trace inteiro.',
+    savage: 'Redenção aprovada, embora o git lembre de cada lágrima antes do hotfix.',
+  }),
+  'ai-argument': () => ({
+    friendly: 'Discutir com a IA também conta como code review intenso.',
+    spicy: 'Você bateu boca com o modelo até um dos dois ficar sem contexto.',
+    savage: 'Brigando por texto com um autocomplete turbinado enquanto o bug seguia intacto.',
+  }),
+  'rabbit-hole': () => ({
+    friendly: 'Entrou por um ajuste mínimo e saiu com um doutorado inesperado.',
+    spicy: 'Era coisa de 5 minutos; terminou depurando adapter tarde da noite.',
+    savage: 'Três horas numa toca do coelho para algo que estava escrito na linha 3 do README.',
+  }),
+  overengineering: () => ({
+    friendly: 'Se algo vale a pena ser feito, vale orquestrar com camadas extras.',
+    spicy: 'Matou um mosquito usando um enxame inteiro de subagentes.',
+    savage: 'Três camadas de abstração e workers para uma tarefa que cabia em 12 linhas.',
+  }),
+  midnight: ctx => ({
+    friendly: 'Silêncio da madrugada e brilho do monitor: seu habitat natural.',
+    spicy: `${ctx.nightPct}% noturno: enquanto todos dormem, você luta com Docker.`,
+    savage: 'Seu ciclo circadiano desistiu; agora você só reage ao vermelho do stderr.',
+  }),
+  marathon: () => ({
+    friendly: 'Resistência pura: nem o timeout derrubou essa sessão.',
+    spicy: 'Uma thread tão longa que o calendário virou de dia durante a execução.',
+    savage: 'Deixou a IA rodando tanto tempo que ela quase terminou sua faculdade por você.',
+  }),
+  rpg: () => ({
+    friendly: 'Subiu de nível na base de side quests e deploys de madrugada.',
+    spicy: 'Muito ponto em carisma de prompt, pouco em ler a documentação oficial.',
+    savage: 'Build canhão de vidro: 99 em velocidade de deploy, 2 em escrever testes antes do push.',
+  }),
+  'tech-zodiac': () => ({
+    friendly: 'Ascendente em terminal escuro, lua em «na minha máquina compila».',
+    spicy: 'Não acredita em horóscopo, mas reinicia o servidor esperando o bug sumir.',
+    savage: 'Seu signo explica por que você culpa o cache do navegador pelos próprios erros.',
+  }),
+  'canon-event': () => ({
+    friendly: 'Momento decisivo que moldou sua história como developer.',
+    spicy: 'Todo mundo precisa de um susto desses para aprender a fazer backup.',
+    savage: 'Evento canônico certificado: desde esse dia você confere duas vezes antes do Enter.',
+  }),
+  villain: () => ({
+    friendly: 'Todo developer precisa de um bom nêmesis técnico para evoluir.',
+    spicy: 'Seu verdadeiro vilão foi deixar dependências sem versão fixa.',
+    savage: 'Esse antagonista roubou mais horas de sono que entrega de fim de trimestre.',
+  }),
+  movie: () => ({
+    friendly: 'Tem drama, suspense e cena pós-créditos com git status.',
+    spicy: 'Filme indie de baixo orçamento: 90% tela preta de terminal e gritos internos.',
+    savage: 'Indicado ao Oscar de «Melhor Comédia Involuntária em Produção».',
+  }),
+  prediction: ctx => ({
+    friendly: `${ctx.year + 1} promete menos atrito e prompts melhores logo de primeira.`,
+    spicy: `Em ${ctx.year + 1} você ainda vai dizer «isso leva 10 minutos» e gastar 3 horas.`,
+    savage: `Previsão ${ctx.year + 1}: agentes mais espertos, mesmos typos nos commits da madrugada.`,
+  }),
+};
+
 function buildCatalogRoast(story: WrappedStory, ctx: RoastContext, locale: Locale): Partial<StoryRoast> | undefined {
   if (!story.catalogId) return undefined;
-  return locale === 'en' ? CATALOG_ROASTS_EN[story.catalogId]?.(ctx) : CATALOG_ROASTS_ES[story.catalogId]?.(ctx);
+  if (locale === 'en') return CATALOG_ROASTS_EN[story.catalogId]?.(ctx);
+  if (locale === 'pt') return CATALOG_ROASTS_PT[story.catalogId]?.(ctx);
+  return CATALOG_ROASTS_ES[story.catalogId]?.(ctx);
 }
 
 function ensureStoryRoast(story: WrappedStory, payload: WrappedPayload, used: Set<string>, locale: Locale): WrappedStory {
@@ -793,6 +1003,95 @@ export function buildStories(
       closingBadge: 'SEASON FINALE',
       closingLabel: "Your assistant's sign-off",
     },
+    pt: {
+      promptsBadge: 'O ANO EM PROMPTS',
+      promptsLabel: 'O ano em prompts',
+      promptsTitle: 'Tudo começou com uma pergunta.',
+      promptsUnit: 'prompts humanos',
+      promptsDetail: `Em ${f(dateRange.totalActiveDays)} dias com atividade. Metade deve ter começado com «só uma coisinha rápida».`,
+      horaBadge: 'RADAR 24H',
+      horaLabel: 'Sua hora de pico',
+      horaAfterTitle: 'O famoso «só mais um e vou dormir».',
+      horaOfficeTitle: 'Seu horário comercial tinha copiloto.',
+      horaUnit: 'hora de pico',
+      horaDetail: (count: number) => `${f(count)} prompts registrados nessa faixa · ${payload.timezone}.`,
+      rachaBadge: 'CONSTÂNCIA',
+      rachaLabel: 'A sequência',
+      rachaTitle: 'Você voltou. E voltou.',
+      rachaUnit: dateRange.maxStreak === 1 ? 'dia seguido' : 'dias seguidos',
+      rachaDetail: 'Seu maior período com pelo menos um prompt por dia. Quero ver quem do grupo supera.',
+      mesBadge: 'CAPÍTULO ESTRELA',
+      mesLabel: 'O capítulo principal',
+      mesTitle: (m: string) => `A temporada de ${m}.`,
+      mesUnit: 'prompts no seu mês mais ativo',
+      mesDetail: (d: number) => `${f(d)} dias ativos. Se seu ano fosse uma série, esse seria o episódio duplo.`,
+      asistenteBadge: 'SEU STACK DE IA',
+      asistenteLabel: 'Elenco principal',
+      asistenteTitle: 'Sempre tinha alguém na escuta.',
+      asistenteUnit: (tool: string) => `prompts no ${tool}`,
+      asistenteDetail: 'Foi a ferramenta que mais recebeu prompts nos seus dados.',
+      caosBadge: 'MODO CAOS',
+      caosLabel: 'A cena pós-créditos',
+      caosTitlePhrase: (p: string) => `«${p}», o refrão do ano.`,
+      caosTitleErr: 'Também teve erro de gravação.',
+      caosUnitPhrase: 'aparições registradas',
+      caosUnitErr: 'erros no histórico',
+      caosDetailPhrase: 'O roteiro mudava. A frase, nem tanto.',
+      caosDetailErr: 'Um erro no log não aponta culpado. O compilador prefere ficar em silêncio.',
+      ghBadge: 'GITHUB · SEPARADO',
+      ghLabel: 'O gráfico',
+      ghTitle: 'O quadradinho verde também brilhou.',
+      ghUnit: 'contribuições no GitHub',
+      ghDetail: (d: number) => `${f(d)} dias ativos no GitHub · não atribuídas à IA.`,
+      semanaBadge: 'RITMO SEMANAL',
+      semanaLabel: 'Seu dia favorito',
+      semanaTitle: (day: string) => `${day} fez hora extra.`,
+      semanaUnit: (day: string) => `prompts na ${day}`,
+      semanaDetail: 'O dia da semana com mais prompts registrados somando o ano todo.',
+      extraLabel: 'Outro lado do ano',
+      extra: [
+        ['sesiones', totals.rootConversations, 'conversas principais', 'Abrir outro chat também conta.', 'Sessões principais registradas nas fontes importadas.'],
+        ['herramientas', totals.toolCalls, 'chamadas de ferramentas', 'A IA saiu da caixa de chat.', 'Inclui chamadas registradas pelos assistentes.'],
+        ['palabras', totals.userWords, 'palavras nos seus prompts', 'Um romance, mas com stack trace.', 'Palavras contadas nas suas mensagens registradas.'],
+        ['runs', totals.t3Runs, 'execuções de T3', 'O orquestrador chamou reforços.', 'Execuções registradas pelo T3 Code.'],
+        ['entornos', payload.environments?.length ?? 0, 'ambientes combinados', 'O universo se expandiu.', 'Ambientes distintos combinados nesta coleção.'],
+      ] as Array<[string, number, string, string, string]>,
+      modelBadge: 'MODELO #1',
+      modelLabel: 'Seu modelo mais usado',
+      modelUnit: 'execuções registradas',
+      modelDetail: 'É o modelo com mais execuções nos registros disponíveis do T3.',
+      longestBadge: 'MARATONA',
+      longestLabel: 'O tópico sem fim',
+      longestTitle: 'Isso ia ser rapidinho.',
+      longestUnit: 'passos na sessão mais longa',
+      longestDetail: 'Máximo entre as sessões incluídas na sua exportação.',
+      weekendBadge: 'FIMDE',
+      weekendLabel: 'Fim de semana',
+      weekendTitle: 'Sábado também tinha pendência.',
+      weekendUnit: 'prompts no sábado e domingo',
+      weekendDetail: 'Atividade de fim de semana no seu fuso horário.',
+      peakDayBadge: 'RECORDE DIÁRIO',
+      peakDayLabel: 'Seu dia mais ativo',
+      peakDayTitle: 'Nesse dia você pediu reforço.',
+      peakDayUnit: 'prompts em um único dia',
+      archetypeBadge: 'ARQUÉTIPO',
+      archetypeLabel: 'Seu arquétipo',
+      archetypeDetail: 'Um arquétipo divertido calculado a partir das suas métricas.',
+      finalBadge: 'PÔSTER FINAL',
+      finalLabel: 'Seu pôster final',
+      finalGhTitle: 'Você também deixou marca.',
+      finalGhUnit: 'contribuições GitHub',
+      finalPromptDetail: `${f(dateRange.totalActiveDays)} dias ativos · ${f(dateRange.maxStreak)} dias seguidos.`,
+      finalGhDetail: 'Contribuições da conta · não atribuídas à IA.',
+      moments: { worst: 'Um prompt que deu ruim', best: 'Um prompt que valeu a pena', funniest: 'Momento mais engraçado' },
+      momentBadges: { worst: 'ERRO DE GRAVAÇÃO', best: 'OBRA-PRIMA', funniest: 'COMÉDIA' },
+      confInterp: 'Interpretação do assistente',
+      confPartial: 'Evidência parcial',
+      confEst: 'Estimativa do assistente',
+      defaultEditorialLabel: 'História do ano',
+      closingBadge: 'ENCERRAMENTO',
+      closingLabel: 'Encerramento do assistente',
+    },
   });
 
   if (totals.humanPrompts > 0) {
@@ -904,7 +1203,9 @@ export function buildStories(
   if (payload.pro.dowPrompts[weekday] > 0) {
     const dayNames = locale === 'en'
       ? ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-      : ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+      : locale === 'pt'
+        ? ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado']
+        : ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
     const day = dayNames[weekday] ?? WEEKDAY_LONG[locale][0];
     stories.push({
       id: 'semana',
@@ -1052,7 +1353,13 @@ export function buildStories(
     seen.add(story.id);
     const definition = story.catalogId ? rewindCatalog[story.catalogId] : undefined;
     const catalogVisual = story.catalogId ? CATALOG_VISUALS[story.catalogId] : undefined;
-    const badge = locale === 'en' && story.catalogId ? CATALOG_BADGE_EN[story.catalogId] ?? catalogVisual?.badge : catalogVisual?.badge;
+    const badge = story.catalogId
+      ? locale === 'en'
+        ? CATALOG_BADGE_EN[story.catalogId] ?? catalogVisual?.badge
+        : locale === 'pt'
+          ? CATALOG_BADGE_PT[story.catalogId] ?? catalogVisual?.badge
+          : catalogVisual?.badge
+      : undefined;
     const id = `imported-${story.id}`;
     storyTypes.set(id, definition?.[0] ?? story.type);
     selected.push({
@@ -1066,7 +1373,7 @@ export function buildStories(
             ? copy.confPartial
             : story.evidenceConfidence === 'estimated'
               ? copy.confEst
-              : locale === 'en'
+              : locale === 'en' || locale === 'pt'
                 ? copy.defaultEditorialLabel
                 : definition?.[1] ?? copy.defaultEditorialLabel,
       title: story.title,
@@ -1231,6 +1538,32 @@ function CardTelemetry({
       errorLogs: 'log errors',
       nightLabel: 'night shift',
       mainCopilot: 'Primary copilot:',
+    },
+    pt: {
+      activeDays: 'dias ativos',
+      bestStreak: 'maior sequência',
+      envS: 'ambiente',
+      envP: 'ambientes',
+      nightPct: (n: number) => `${n}% noturno`,
+      days: 'dias',
+      rpgStats: { night: 'NOTURNO', persist: 'PERSISTÊNCIA', tool: 'TOOL-FU', chaos: 'CAOS' },
+      vsHuman: 'HUMANO',
+      vsBefore: 'ANTES',
+      vsAiSteps: 'IA / PASSOS',
+      vsAfter: 'DEPOIS',
+      fails: 'falhas',
+      steps: 'passos',
+      tlStart: 'INÍCIO',
+      tlStreak: 'SEQUÊNCIA',
+      tlActive: 'ATIVOS',
+      words: 'palavras',
+      edition: 'EDIÇÃO',
+      officialSel: 'SELEÇÃO OFICIAL',
+      humanPrompts: 'prompts humanos',
+      peakHour: 'hora de pico',
+      errorLogs: 'erros nos logs',
+      nightLabel: 'noturno',
+      mainCopilot: 'Copiloto principal:',
     },
   });
 
@@ -1572,10 +1905,14 @@ function StoryCardSurface({
       ? payload.chaos?.catchphrases[0]
         ? locale === 'en'
           ? `“${payload.chaos.catchphrases[0].label}” and we ship.`
-          : `«${payload.chaos.catchphrases[0].label}» y seguimos.`
+          : locale === 'pt'
+            ? `«${payload.chaos.catchphrases[0].label}» e seguimos.`
+            : `«${payload.chaos.catchphrases[0].label}» y seguimos.`
         : locale === 'en'
           ? 'Compile. Fail. Repeat.'
-          : 'Compilar. Fallar. Repetir.'
+          : locale === 'pt'
+            ? 'Compilar. Falhar. Repetir.'
+            : 'Compilar. Fallar. Repetir.'
       : story.title;
 
   const stickerEl = (
@@ -1779,6 +2116,55 @@ export function WrappedStories({
       heading: 'Your year in Stories.',
       dialogAria: 'Stories Player',
       closeBtn: 'Close',
+    },
+    pt: {
+      shareQuestion: 'Como foi seu ano com IA? #AIWrapped',
+      pngAttached: 'PNG baixado. Anexe à sua publicação.',
+      shareReady: 'Imagem pronta. Toque em Compartilhar PNG para escolher o app.',
+      pngHighRes: 'PNG baixado em alta resolução. Pronto para compartilhar.',
+      pngFailed: 'Não foi possível gerar o PNG. Tente novamente.',
+      imgCopied: 'Imagem copiada para a área de transferência. Cole direto no X, Discord ou Slack.',
+      imgNoClip: 'Seu navegador não permite copiar imagens; baixamos o PNG.',
+      imgFailed: 'Não foi possível copiar a imagem. Use Baixar card.',
+      txtCopied: 'Texto copiado. Cole junto ao seu card.',
+      txtFailed: 'Não foi possível copiar para a área de transferência.',
+      collectionLabel: 'Coleção',
+      curatedOpt: 'Seleção',
+      allOpt: 'Todas',
+      chooseStoryAria: 'Escolher Story',
+      storyOfAria: (pos: number, label: string) => `Story ${pos}: ${label}`,
+      srStatus: (pos: number, len: number, title: string) => `Story ${pos} de ${len}: ${title}`,
+      prevBtn: 'Anterior',
+      restartTitle: 'Reiniciar',
+      pauseBtn: 'Pausar',
+      playBtn: 'Reproduzir',
+      muteBtn: 'Silenciar',
+      soundBtn: 'Som',
+      expandBtn: 'Ampliar',
+      nextBtn: 'Próximo',
+      privateNote: 'Seu assistente marcou esta história como privada.',
+      reviewNote: 'Resumo escrito pelo seu assistente. Revise antes de compartilhar.',
+      moodAria: 'Estilo do resumo',
+      proBtn: '↗ Modo Pro',
+      chaosBtn: '✳ Modo Caos',
+      formatAria: 'Formato de download',
+      fmtLabels: { story: 'Stories', x: 'X / grupos', post: 'Post 4:5', square: 'Quadrado' },
+      renderingPng: 'Gerando PNG…',
+      downloadCard: (dims: string) => `Baixar card (${dims})`,
+      imgCopiedBtn: 'Imagem copiada',
+      copyImgBtn: 'Copiar imagem',
+      sharePngBtn: 'Compartilhar PNG',
+      shareBtn: 'Compartilhar',
+      copyTxtBtn: 'Copiar texto',
+      openX: 'Abrir X',
+      editPoster: 'Editar no pôster',
+      aliasLabel: 'Alias:',
+      aliasAria: 'Seu alias no card',
+      exportHint: 'Sem prompts privados nem caminhos locais no PNG.',
+      eyebrow: 'SEU REWIND EM CARDS',
+      heading: 'Seu ano em Stories.',
+      dialogAria: 'Player de Stories',
+      closeBtn: 'Fechar',
     },
   });
   const [showAll, setShowAll] = useState(false);

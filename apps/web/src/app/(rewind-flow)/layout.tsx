@@ -8,6 +8,7 @@ export default async function RewindFlowLayout({ children }: { children: React.R
   const loadingText = pick(locale, {
     es: 'Preparando AI Wrapped…',
     en: 'Preparing AI Wrapped…',
+    pt: 'Preparando AI Wrapped…',
   });
   return (
     <Suspense fallback={<p className="notice" role="status">{loadingText}</p>}>
