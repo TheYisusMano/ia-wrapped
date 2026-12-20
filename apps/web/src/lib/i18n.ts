@@ -5,14 +5,39 @@ export const DEFAULT_LOCALE: Locale = 'es';
 export const LOCALE_COOKIE = 'ia-wrapped-lang';
 export const LOCALE_STORAGE_KEY = 'ia-wrapped-lang';
 
-/** Normalize any raw string or query value to a supported locale, falling back to Spanish. */
-export function normalizeLocale(value?: string | null): Locale {
-  if (!value) return DEFAULT_LOCALE;
+/** Parse a raw locale token or query value, returning null when unrecognized. */
+export function parseLocaleParam(value?: string | null): Locale | null {
+  if (!value) return null;
   const cleaned = value.trim().toLowerCase();
   if (cleaned === 'en' || cleaned.startsWith('en-') || cleaned.startsWith('en_')) return 'en';
   if (cleaned === 'pt' || cleaned.startsWith('pt-') || cleaned.startsWith('pt_')) return 'pt';
   if (cleaned === 'es' || cleaned.startsWith('es-') || cleaned.startsWith('es_')) return 'es';
-  return DEFAULT_LOCALE;
+  return null;
+}
+
+/** Pick the highest-priority supported locale from an HTTP Accept-Language header. */
+export function parseAcceptLanguage(header?: string | null): Locale | null {
+  if (!header) return null;
+  const ranked = header
+    .split(',')
+    .map((entry, index) => {
+      const [tagPart, ...params] = entry.trim().split(';');
+      const locale = parseLocaleParam(tagPart);
+      if (!locale) return null;
+      const qParam = params.find(p => p.trim().toLowerCase().startsWith('q='));
+      const parsedQ = qParam ? Number.parseFloat(qParam.trim().slice(2)) : 1;
+      const q = Number.isFinite(parsedQ) ? Math.max(0, Math.min(1, parsedQ)) : 0;
+      if (q <= 0) return null;
+      return { locale, q, index };
+    })
+    .filter((item): item is { locale: Locale; q: number; index: number } => item !== null)
+    .sort((a, b) => b.q - a.q || a.index - b.index);
+  return ranked[0]?.locale ?? null;
+}
+
+/** Normalize any raw string or query value to a supported locale, falling back to Spanish. */
+export function normalizeLocale(value?: string | null): Locale {
+  return parseLocaleParam(value) ?? DEFAULT_LOCALE;
 }
 
 /** Pick the locale-specific value from an exhaustive ES/EN/PT map. */

@@ -14,7 +14,7 @@ import {
   LOCALE_COOKIE,
   LOCALE_STORAGE_KEY,
   type Locale,
-  normalizeLocale,
+  parseLocaleParam,
 } from '@/lib/i18n';
 
 interface I18nContextValue {
@@ -39,7 +39,7 @@ function persistLocale(next: Locale) {
   }
 }
 
-/** Provide reactive ES/EN locale state synchronized with cookies, storage, and SSR refresh. */
+/** Provide reactive ES/EN/PT locale state synchronized with URL, cookies, storage, and SSR refresh. */
 export function LanguageProvider({
   initialLocale,
   children,
@@ -56,24 +56,35 @@ export function LanguageProvider({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const param = new URLSearchParams(window.location.search).get('lang');
-    if (param) {
-      const requested = normalizeLocale(param);
-      if (requested !== locale) {
-        persistLocale(requested);
+    const requested = parseLocaleParam(new URLSearchParams(window.location.search).get('lang'));
+    if (requested) {
+      persistLocale(requested);
+      if (requested !== initialLocale) {
         setLocaleState(requested);
         router.refresh();
       }
-      return;
     }
-    document.documentElement.lang = locale;
-  }, [locale, router]);
+  }, [initialLocale, router]);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = locale;
+    }
+  }, [locale]);
 
   const setLocale = useCallback(
     (next: Locale) => {
       if (next === locale) return;
       persistLocale(next);
       setLocaleState(next);
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('lang')) {
+          url.searchParams.set('lang', next);
+          router.replace(`${url.pathname}${url.search}${url.hash}`);
+          return;
+        }
+      }
       router.refresh();
     },
     [locale, router],

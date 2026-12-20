@@ -78,6 +78,7 @@ test('one-click demo, browser jsonl parsing and public github connect work witho
  await page.getByRole('button',{name:'Ver tarjeta de GitHub ahora ↗',exact:true}).click();
  await expect(page.locator('.result-story-stage')).toContainText('25');
  await page.getByRole('link',{name:'Editar fuentes'}).click();
+ await expect(page).toHaveURL(/\/upload$/);
  await page.getByRole('button',{name:'Empezar de nuevo',exact:true}).click();
  const posts:string[]=[];page.on('request',r=>{if(r.method()==='POST'&&r.url().includes('/api/'))posts.push(r.url());});
  const claudeJsonl=[
@@ -88,11 +89,13 @@ test('one-click demo, browser jsonl parsing and public github connect work witho
   {name:'claude.jsonl',mimeType:'application/x-ndjson',buffer:Buffer.from(claudeJsonl)},
   {name:'session-1.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({messages:[{type:'user',id:'g1',content:'dale',timestamp:'2026-11-05T15:00:00Z'}]}))},
  ]);
+ await expect(page).toHaveURL(/\/rewind$/);
  await expect(page.getByRole('heading', { name: 'El año en Stories.' })).toBeVisible();
  await expect(page.locator('.result-story-stage .story-stat strong')).toHaveText('2');
  expect(await page.evaluate(()=>document.body.innerText.includes('hola mundo secreto'))).toBe(false);
  expect(posts).toEqual([]);
  await page.getByRole('link',{name:'Editar fuentes'}).click();
+ await expect(page).toHaveURL(/\/upload$/);
  await page.getByRole('button',{name:'Empezar de nuevo',exact:true}).click();
  await expect(page.getByRole('button',{name:'Copiar instrucciones',exact:true})).toBeVisible();
  await page.getByRole('button', { name: 'Ya tengo mi JSON' }).click();
@@ -306,4 +309,66 @@ test('language switcher toggles between ES, EN and PT cleanly across SSR routes 
   await page.getByTestId('lang-es').click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'es');
   await expect(page.getByRole('heading', { name: 'El año en Stories.' })).toBeVisible();
+});
+
+test('SSR locale handles ?lang, /en redirect, Accept-Language, localized OG previews and switching without snap-back', async ({ browser, request }) => {
+  const ogRes = await request.get('/api/og?lang=en');
+  expect(ogRes.status()).toBe(200);
+  expect(ogRes.headers()['content-type']).toContain('image/png');
+  const ogBuf = await ogRes.body();
+  expect([ogBuf.readUInt32BE(16), ogBuf.readUInt32BE(20)]).toEqual([1200, 630]);
+
+  const ogPtRes = await request.get('/api/og?lang=pt');
+  expect(ogPtRes.status()).toBe(200);
+  expect(ogPtRes.headers()['content-type']).toContain('image/png');
+
+  const enCtx = await browser.newContext({ locale: 'en-US' });
+  const enPage = await enCtx.newPage();
+  const res = await enPage.goto('/');
+  expect(res?.status()).toBe(200);
+  await expect(enPage.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(enPage.getByRole('heading', { name: 'Your year has personality.' })).toBeVisible();
+  await expect(enPage.locator('meta[property="og:title"]')).toHaveAttribute('content', 'Your year has personality. AI Wrapped.');
+  await expect(enPage.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/api\/og\?lang=en$/);
+  await enCtx.close();
+
+  const ptCtx = await browser.newContext({ locale: 'pt-BR' });
+  const ptPage = await ptCtx.newPage();
+  await ptPage.goto('/');
+  await expect(ptPage.locator('html')).toHaveAttribute('lang', 'pt');
+  await expect(ptPage.getByRole('heading', { name: 'Seu ano tem personalidade.' })).toBeVisible();
+  await expect(ptPage.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/api\/og\?lang=pt$/);
+  await ptCtx.close();
+
+  const crawlerRes = await request.get('/?lang=en', { headers: { 'accept-language': 'es-ES' } });
+  const crawlerHtml = await crawlerRes.text();
+  expect(crawlerHtml).toContain('<html lang="en"');
+  expect(crawlerHtml).toContain('Your year has personality. AI Wrapped.');
+  expect(crawlerHtml).toContain('/api/og?lang=en');
+
+  const redirectRes = await request.get('/en?utm_source=ailounge&utm_medium=post', { maxRedirects: 0 });
+  expect([302, 307, 308]).toContain(redirectRes.status());
+  expect(redirectRes.headers()['location']).toContain('lang=en');
+  expect(redirectRes.headers()['location']).toContain('utm_source=ailounge');
+
+  const switchCtx = await browser.newContext({ locale: 'en-US' });
+  const switchPage = await switchCtx.newPage();
+  await switchPage.goto('/?lang=en');
+  await expect(switchPage.locator('html')).toHaveAttribute('lang', 'en');
+  await switchPage.getByTestId('lang-es').click();
+  await expect(switchPage.locator('html')).toHaveAttribute('lang', 'es');
+  await expect(switchPage.getByRole('heading', { name: 'Tu año tiene personalidad.' })).toBeVisible();
+  await expect(switchPage).toHaveURL(/lang=es/);
+  await switchPage.reload();
+  await expect(switchPage.locator('html')).toHaveAttribute('lang', 'es');
+  await switchCtx.close();
+
+  const demoCtx = await browser.newContext({ locale: 'en-US' });
+  const demoPage = await demoCtx.newPage();
+  await demoPage.goto('/rewind?demo=1&lang=en');
+  await expect(demoPage.getByRole('heading', { name: 'Your year in Stories.' })).toBeVisible();
+  const xLink = demoPage.getByRole('link', { name: /Open X/i });
+  await expect(xLink).toHaveAttribute('href', /utm_source%3Dshare/);
+  await expect(xLink).toHaveAttribute('href', /lang%3Den/);
+  await demoCtx.close();
 });

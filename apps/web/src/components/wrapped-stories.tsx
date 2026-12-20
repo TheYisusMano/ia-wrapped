@@ -30,11 +30,12 @@ import {
   type WrappedPayload,
 } from '@ai-wrapped/core';
 import { useI18n } from '@/components/i18n-provider';
+import { trackEvent } from '@/lib/analytics';
 import { fmtNumber, pick, translateArchetype, WEEKDAY_LONG, type Locale } from '@/lib/i18n';
 import { RewindArt } from './rewind-art';
 import { monthLabel, type Chapter } from './wrapped-chapters';
 import { getMemeSticker } from '@/lib/meme-library';
-import { GITHUB_REPO_URL } from '@/lib/utils';
+import { buildShareUrl, GITHUB_REPO_URL } from '@/lib/utils';
 
 export type CardFormat = 'story' | 'x' | 'post' | 'square';
 export type RoastLevel = 'friendly' | 'spicy' | 'savage';
@@ -2279,7 +2280,7 @@ export function WrappedStories({
   const shareUrl =
     !local && !isDemo && typeof window !== 'undefined' && !['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
       ? window.location.href
-      : GITHUB_REPO_URL;
+      : buildShareUrl(locale, collection.year);
 
   const fmt = CARD_FORMATS[exportFormat];
   const exportKey = JSON.stringify([exportFormat, story?.id, summaryMood, alias]);
@@ -2320,11 +2321,25 @@ export function WrappedStories({
         const file = new File([blob], filename, { type: 'image/png' });
         if (navigator.canShare?.({ files: [file] })) {
           setPrepared({ data, file, key: exportKey });
+          trackEvent('card_exported', {
+            locale,
+            viewer: 'stories',
+            format: exportFormat,
+            mode: summaryMood,
+            action: 'share',
+          });
           setExportMsg(copy.shareReady);
           return;
         }
       }
       triggerDownload(data, filename);
+      trackEvent('card_exported', {
+        locale,
+        viewer: 'stories',
+        format: exportFormat,
+        mode: summaryMood,
+        action: 'download',
+      });
       setExportMsg(copy.pngHighRes);
     } catch {
       setExportMsg(copy.pngFailed);
@@ -2343,6 +2358,13 @@ export function WrappedStories({
       const blob = await (await fetch(data)).blob();
       if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        trackEvent('card_exported', {
+          locale,
+          viewer: 'stories',
+          format: exportFormat,
+          mode: summaryMood,
+          action: 'copy_image',
+        });
         setCopiedImage(true);
         setExportMsg(copy.imgCopied);
         setTimeout(() => setCopiedImage(false), 2500);
@@ -2367,6 +2389,7 @@ export function WrappedStories({
   async function copyCaption() {
     try {
       await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
+      trackEvent('share_caption_copied', { locale, viewer: 'stories' });
       setCopied(true);
       setExportMsg(copy.txtCopied);
       setTimeout(() => setCopied(false), 2500);

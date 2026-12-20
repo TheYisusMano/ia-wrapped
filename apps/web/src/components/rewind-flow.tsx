@@ -18,6 +18,7 @@ import { HubShell } from '@/components/hub-shell';
 import { AuraWrappedViewer } from '@/components/aura-wrapped-viewer';
 import { useI18n } from '@/components/i18n-provider';
 import { buildAiCollectorPrompt, parsePastedWrappedJson } from '@/lib/ai-prompt';
+import { trackEvent } from '@/lib/analytics';
 import { extractBrowserJsonlLogs, type BrowserLogFile } from '@/lib/browser-extractor';
 import { buildInteractiveDemoBundle } from '@/lib/demo-bundle';
 import { fetchGitHubWithTokenInBrowser, GITHUB_USERNAME_RE, type GitHubSummary } from '@/lib/github-web';
@@ -533,6 +534,7 @@ npm run wrapped -- --year ${year} --environment "Laptop empresa" --github --deep
     setGithubOnlyView(false);
     setRemovedGithubLogins([]);
     const bundle = buildInteractiveDemoBundle();
+    trackEvent('demo_started', { locale });
     setImports(bundle.map(item => ({ id: crypto.randomUUID(), name: item.name, payload: item.payload, selected: true, isDemo: true })));
   }
 
@@ -779,6 +781,12 @@ npm run wrapped -- --year ${year} --environment "Laptop empresa" --github --deep
       }
 
       setRevealRequested(true);
+      trackEvent('json_imported', {
+        locale,
+        method: 'file',
+        filesCount: list.length,
+        envCount: imports.length + added.length,
+      });
       setImports(prev => [...prev, ...added]);
     } catch (e) {
       setError(
@@ -820,6 +828,7 @@ npm run wrapped -- --year ${year} --environment "Laptop empresa" --github --deep
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || copy.ghFetchErr);
       upsertGithubAccount(data);
+      trackEvent('github_connected', { locale, mode: 'public' });
       setGhUser('');
     } catch (e) {
       setGhError(e instanceof Error ? e.message : copy.ghFetchErr);
@@ -835,6 +844,7 @@ npm run wrapped -- --year ${year} --environment "Laptop empresa" --github --deep
       const targetYear = combined.submission?.year || year;
       const summary = await fetchGitHubWithTokenInBrowser(ghToken, targetYear);
       upsertGithubAccount(summary);
+      trackEvent('github_connected', { locale, mode: 'token' });
       setGhToken('');
     } catch (e) {
       setGhError(e instanceof Error ? e.message : copy.ghTokenErr);
@@ -855,6 +865,7 @@ npm run wrapped -- --year ${year} --environment "Laptop empresa" --github --deep
   async function copyAiPrompt() {
     try {
       await navigator.clipboard.writeText(aiPrompt);
+      trackEvent('prompt_copied', { locale });
       setPromptCopied(true);
       setTimeout(() => setPromptCopied(false), 3000);
     } catch {
@@ -879,6 +890,12 @@ npm run wrapped -- --year ${year} --environment "Laptop empresa" --github --deep
       }
       const label = payload.environment?.label || envName || copy.pastedGeneratedFallback;
       setRevealRequested(true);
+      trackEvent('json_imported', {
+        locale,
+        method: 'paste',
+        filesCount: 1,
+        envCount: imports.length + 1,
+      });
       setImports(prev => [...prev, { id: crypto.randomUUID(), name: `${label}.json`, payload, selected: true, isDemo: false }]);
       if (pasteInputRef.current) pasteInputRef.current.value = '';
       setHasPastedText(false);

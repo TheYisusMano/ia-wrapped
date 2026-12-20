@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import { Outfit, JetBrains_Mono, Syne, Playfair_Display } from 'next/font/google';
+import { Analytics } from '@/components/analytics';
 import { LanguageProvider } from '@/components/i18n-provider';
 import { pick } from '@/lib/i18n';
 import { getServerLocale } from '@/lib/i18n-server';
+import { SITE_URL } from '@/lib/utils';
 import './globals.css';
 import './editorial.css';
 
@@ -56,11 +58,25 @@ export async function generateMetadata(): Promise<Metadata> {
         'Seu ano construindo com IA. Combine suas máquinas, descubra suas sequências e compartilhe seu Wrapped no X ou Stories. Local, open source e sem conta.',
     },
   });
+  const ogImageUrl = `/api/og?lang=${locale}`;
+  const ogLocale = locale === 'en' ? 'en_US' : locale === 'pt' ? 'pt_BR' : 'es_ES';
   return {
+    metadataBase: new URL(SITE_URL),
     title: copy.title,
-    twitter: { card: 'summary_large_image' },
-    openGraph: { title: copy.ogTitle, description: copy.ogDescription, type: 'website' },
     description: copy.description,
+    openGraph: {
+      title: copy.ogTitle,
+      description: copy.ogDescription,
+      type: 'website',
+      locale: ogLocale,
+      images: [{ url: ogImageUrl, width: 1200, height: 630, alt: copy.title }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: copy.ogTitle,
+      description: copy.ogDescription,
+      images: [ogImageUrl],
+    },
   };
 }
 
@@ -74,6 +90,7 @@ export default async function RootLayout({
     <html lang={locale} className={`${outfit.variable} ${jetbrainsMono.variable} ${syne.variable} ${playfair.variable} dark`}>
       <body className="min-h-screen bg-[#0a0a0e] font-sans text-[#f4f4f8] antialiased">
         <LanguageProvider initialLocale={locale}>{children}</LanguageProvider>
+        <Analytics />
       </body>
     </html>
   );

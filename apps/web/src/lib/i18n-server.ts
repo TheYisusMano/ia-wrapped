@@ -1,12 +1,29 @@
-import { cookies } from 'next/headers';
-import { LOCALE_COOKIE, type Locale, normalizeLocale } from './i18n';
+import { cookies, headers } from 'next/headers';
+import {
+  DEFAULT_LOCALE,
+  LOCALE_COOKIE,
+  type Locale,
+  parseAcceptLanguage,
+  parseLocaleParam,
+} from './i18n';
 
-/** Read the persisted UI language cookie on the server, defaulting to Spanish. */
+const LOCALE_HEADER = 'x-ia-wrapped-locale';
+
+/** Resolve the SSR locale from ?lang (via proxy header), cookie, Accept-Language, then Spanish default. */
 export async function getServerLocale(): Promise<Locale> {
   try {
+    const reqHeaders = await headers();
+    const fromQuery = parseLocaleParam(reqHeaders.get(LOCALE_HEADER));
+    if (fromQuery) return fromQuery;
+
     const store = await cookies();
-    return normalizeLocale(store.get(LOCALE_COOKIE)?.value);
+    const fromCookie = parseLocaleParam(store.get(LOCALE_COOKIE)?.value);
+    if (fromCookie) return fromCookie;
+
+    const fromHeader = parseAcceptLanguage(reqHeaders.get('accept-language'));
+    if (fromHeader) return fromHeader;
   } catch {
-    return 'es';
+    return DEFAULT_LOCALE;
   }
+  return DEFAULT_LOCALE;
 }

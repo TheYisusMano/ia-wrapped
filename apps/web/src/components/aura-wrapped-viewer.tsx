@@ -5,11 +5,12 @@ import { domToPng } from 'modern-screenshot';
 import { ArrowUpRight, Check, Copy, Download, FileJson, Film, Loader2, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { computeArchetype, computeNightPct, computePeakHour, type PercentileBreakdown, type SubmissionSummary } from '@ai-wrapped/core';
 import { useI18n } from '@/components/i18n-provider';
+import { trackEvent } from '@/lib/analytics';
 import { fmtNumber, pick, translateArchetype, translatePayloadNote } from '@/lib/i18n';
 import { getChapters, monthLabel, WrappedChapters } from './wrapped-chapters';
 import { buildStories, storyArt, storyTheme, WrappedStories, type WrappedStory } from './wrapped-stories';
 import { RewindArt } from './rewind-art';
-import { GITHUB_REPO_URL } from '@/lib/utils';
+import { buildShareUrl, GITHUB_REPO_URL } from '@/lib/utils';
 
 const formats = {
   x: { width: 600, height: 315, scale: 2, caption: '1200 × 630 · X / LinkedIn' },
@@ -482,7 +483,9 @@ export function AuraWrappedViewer({ submission, percentiles, local = false, prem
       : mood === 'github' && payload.github
       ? copy.shareGh(plural(payload.github.totalContributions, copy.contribS, copy.contribP), plural(payload.github.activeDays, copy.activeDayS, copy.activeDayP))
       : copy.shareMain(plural(t.humanPrompts, copy.promptS, copy.promptP), plural(range.totalActiveDays, copy.activeDayS, copy.activeDayP), plural(range.maxStreak, copy.dayS, copy.dayP), mood === 'chaos' ? catchphrase?.label : undefined);
-  const shareUrl = !local && !submission.isDemo && typeof window !== 'undefined' && !['localhost', '127.0.0.1', '::1'].includes(window.location.hostname) ? window.location.href : GITHUB_REPO_URL;
+  const shareUrl = !local && !submission.isDemo && typeof window !== 'undefined' && !['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
+    ? window.location.href
+    : buildShareUrl(locale, year);
   function downloadPng(data: string, filename: string) {
     const link = document.createElement('a');
     link.download = filename;
@@ -516,12 +519,24 @@ export function AuraWrappedViewer({ submission, percentiles, local = false, prem
         }
       }
       downloadPng(data, filename);
+      trackEvent('card_exported', {
+        locale,
+        viewer: 'poster',
+        format,
+        mode: mood,
+        action: share ? 'share' : 'download',
+      });
       setMessage(copy.pngDownloaded);
     } catch { setMessage(copy.pngError); }
     finally { setBusy(false); }
   }
   async function copyCaption() {
-    try { await navigator.clipboard.writeText(`${text}\n${shareUrl}`); setCopied(true); setMessage(copy.copiedMsg); }
+    try {
+      await navigator.clipboard.writeText(`${text}\n${shareUrl}`);
+      trackEvent('share_caption_copied', { locale, viewer: 'poster' });
+      setCopied(true);
+      setMessage(copy.copiedMsg);
+    }
     catch { setMessage(copy.copyError); }
   }
   function downloadData() {

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ArrowUpRight, Github, Sparkles } from 'lucide-react';
 import { useI18n } from '@/components/i18n-provider';
+import { trackEvent } from '@/lib/analytics';
 import { pick } from '@/lib/i18n';
 import { GITHUB_REPO_URL } from '@/lib/utils';
 
@@ -78,7 +79,13 @@ export function HubShell({ children }: { children: React.ReactNode }) {
       <nav aria-label={copy.navLabel}>
         <Link className="rewind-nav-demo" href="/upload?demo=1">{copy.demo}</Link>
         <Link aria-current={pathname === '/repo' ? 'page' : undefined} href="/repo">{copy.howItWorks}</Link>
-        <a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer" aria-label={copy.githubLabel}><Github size={18}/></a>
+        <a
+          href={GITHUB_REPO_URL}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={copy.githubLabel}
+          onClick={() => trackEvent('github_cta_clicked', { locale, placement: 'header' })}
+        ><Github size={18}/></a>
         <div className="lang-switch" role="group" aria-label={copy.langGroupLabel}>
           <button
             type="button"
@@ -105,6 +112,6 @@ export function HubShell({ children }: { children: React.ReactNode }) {
         <Link aria-current={pathname === '/upload' ? 'page' : undefined} className="nav-cta" href="/upload">{copy.createMine} <ArrowUpRight size={15}/></Link>
       </nav>
     </header><main id="main" tabIndex={-1} className="site-main">{children}</main>
-    <footer className="site-footer"><Link href="/">{copy.tagline}</Link><span>{copy.meta}</span><nav className="footer-nav" aria-label={copy.footerNavLabel}><Link href="/global">{copy.community}</Link><Link href="/party">{copy.compare}</Link><Link href="/investigate">{copy.investigate}</Link></nav><a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">{copy.fork}</a></footer>
+    <footer className="site-footer"><Link href="/">{copy.tagline}</Link><span>{copy.meta}</span><nav className="footer-nav" aria-label={copy.footerNavLabel}><Link href="/global">{copy.community}</Link><Link href="/party">{copy.compare}</Link><Link href="/investigate">{copy.investigate}</Link></nav><a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer" onClick={() => trackEvent('github_cta_clicked', { locale, placement: 'footer' })}>{copy.fork}</a></footer>
   </div>;
 }
