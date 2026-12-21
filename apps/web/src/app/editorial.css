@@ -1894,9 +1894,9 @@
 }
 
 .result-story-stage .result-story {
-  height: 580px;
-  min-height: 580px;
-  max-height: 580px;
+  height: auto;
+  min-height: 520px;
+  max-height: none;
   padding: clamp(18px, 3vw, 30px);
 }
 
@@ -2174,16 +2174,16 @@
 }
 
 .rewind-premiere-view .result-story-stage .result-story {
-  height: clamp(540px, calc(100dvh - 170px), 780px);
-  min-height: 540px;
+  height: auto;
+  min-height: clamp(520px, calc(100dvh - 170px), 680px);
   max-height: none;
   padding: clamp(24px, 4vw, 48px);
 }
 
 @media (max-width: 720px) {
   .rewind-premiere-view .result-story-stage .result-story {
-    height: clamp(480px, calc(100dvh - 150px), 660px);
-    min-height: 480px;
+    height: auto;
+    min-height: 460px;
     max-height: none;
     padding: 18px;
   }
@@ -2815,4 +2815,143 @@
   order: 3;
   width: 100%;
   justify-content: center;
+}
+
+/* === Definitive Non-Overlapping Export & Anti-Clip Footer Fixes === */
+.story-signature {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.result-story.is-export-card .story-footer-row {
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.result-story.is-export-card.is-format-story .story-footer-row,
+.result-story.is-export-card.is-format-post .story-footer-row,
+.result-story.is-export-card.is-format-square .story-footer-row {
+  font-size: 8.5px;
+  letter-spacing: 0.02em;
+}
+
+.result-story.is-export-card.is-format-story .story-signature,
+.result-story.is-export-card.is-format-post .story-signature,
+.result-story.is-export-card.is-format-square .story-signature {
+  font-size: 8.5px;
+  letter-spacing: 0.05em;
+}
+
+.result-story.is-export-card.is-format-x {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: 14px 20px;
+  gap: 6px;
+}
+
+.result-story.is-export-card.is-format-x .story-center {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  grid-auto-rows: min-content;
+  align-content: center;
+  align-items: center;
+  gap: 8px 16px;
+  padding-block: 2px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.result-story.is-export-card.is-format-x .story-center > .story-headline,
+.result-story.is-export-card.is-format-x .story-center > .is-header-split {
+  grid-column: 1 / 2;
+  grid-row: 1;
+}
+
+.result-story.is-export-card.is-format-x .story-center > .story-detail,
+.result-story.is-export-card.is-format-x .story-center > .is-detail-split,
+.result-story.is-export-card.is-format-x .story-center > .card-roast-note {
+  grid-column: 1 / 2;
+  grid-row: 2;
+}
+
+.result-story.is-export-card.is-format-x .story-center > .card-viz,
+.result-story.is-export-card.is-format-x .story-center > .story-art-stage,
+.result-story.is-export-card.is-format-x .story-center > .is-viz-split {
+  grid-column: 2 / 3;
+  grid-row: 1 / 3;
+}
+
+.result-story.is-export-card.is-format-x .story-slot-split.is-viz-split {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 8px;
+}
+
+.result-story.is-export-card.is-format-x .card-meme-sticker,
+.result-story.is-export-card.is-format-x .card-meme-sticker.sticker-size-sm,
+.result-story.is-export-card.is-format-x .card-meme-sticker.sticker-size-md,
+.result-story.is-export-card.is-format-x .card-meme-sticker.sticker-size-lg {
+  position: relative;
+  inset: auto;
+  right: auto;
+  bottom: auto;
+  width: 66px;
+  justify-self: center;
+  transform: rotate(var(--sticker-tilt, -4deg));
+}
+
+.result-story.is-export-card.is-format-x .story-slot-split.is-header-split,
+.result-story.is-export-card.is-format-x .story-slot-split.is-detail-split {
+  gap: 10px;
+}
+
+.result-story.is-export-card.is-format-x .story-detail {
+  font-size: 10.5px;
+  line-height: 1.28;
+}
+
+.result-story.is-export-card.is-format-x .story-headline h3 {
+  font-size: 17px;
+  line-height: 1.08;
+}
+
+.result-story.is-export-card.is-format-x .story-stat strong {
+  font-size: 30px;
+}
+
+.result-story.is-export-card.is-format-x .story-footer-row {
+  padding-top: 6px;
+  font-size: 9.5px;
+}
+
+.result-story.is-export-card.is-format-x .story-signature {
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+}
+
+/* On narrow cards (mobile / split pane), keep THE GRAPH and tall cards cleanly readable without clipping */
+@media (max-width: 720px) {
+  .result-story-stage .card-meme-sticker {
+    position: relative;
+    inset: auto;
+    right: auto;
+    bottom: auto;
+  }
+  .result-story-stage .story-slot-split.is-detail-split {
+    gap: 10px;
+    align-items: center;
+  }
+  .result-story-stage .story-slot-split.is-detail-split .card-meme-sticker {
+    width: 74px;
+    flex-shrink: 0;
+  }
+  .result-story-stage .story-footer-row {
+    gap: 8px;
+    font-size: 8.2px;
+    letter-spacing: 0.02em;
+  }
+  .result-story-stage .story-signature {
+    font-size: 8.2px;
+    letter-spacing: 0.04em;
+  }
 }
